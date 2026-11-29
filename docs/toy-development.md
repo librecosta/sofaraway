@@ -48,7 +48,7 @@ The inspected public SDK blocks writes under `/toy/preview`. Test submissions lo
 
 Open **Cloud Save** from the menu and select **Authorize and Sync** to grant access and read your account's Best scores. The publisher must enable the profile capability that returns a stable `toyOpenId`. Flights started after authorization can contribute account-owned Standard Bests. Return to the panel and select **Sync Best Scores** to publish them. The game keeps the device scoreboard and Last independent from the account scoreboard. Anonymous device history is outside the cloud flow. An unsynced flight is still available in the ordinary device records if you close the page.
 
-Select **Share Result** after a player flight to preview a 1440 × 1080 Flight Archive PNG. Each Volume has its own Canvas 2D optical motif. The nickname is requested through the SDK when the card opens, with the localized Bilibili player label available if the request fails. Native buttons appear for supported SDK abilities. Standalone preview and PC Web can display the local card.
+Select **Share Result** after a player flight to preview a 1440 × 1080 Holographic Flight Archive PNG. Each Volume has its own Canvas 2D optical motif. The nickname is requested through the SDK when the card opens, with the localized Bilibili player label available if the request fails. Native buttons appear for supported SDK abilities. Standalone preview and PC Web can display the local card.
 
 Use the **Mock leaderboards** account, response and delay controls with **Mock cloud and sharing**. The seeded conflict provides different Bests per account. Switch to **Incompatible scoring version** to check that sync preserves both stores, or use the response control to exercise failures and cooldown. Choose **Mock result volume**, then select **Show mock results** and open the sharing preview. The share capability control simulates all native actions, Toy link sharing only, or the local card by itself. The fixture remains offline.
 
@@ -73,6 +73,8 @@ python .local/t0-toy/toy_doctor.py build/packages/sofaraway-toy.zip --slug sofar
 On Windows, use `.local/t0-toy/toy.exe` in place of `toy` if using the cached binary. If the Doctor is missing, save the [pinned official script](https://raw.githubusercontent.com/bilibili/toy/f418536cc463ad598a775bc1ad6cfb0505905ab7/skills/toy/scripts/toy_doctor.py) as `.local/t0-toy/toy_doctor.py`. Use `python3` where Python is installed under that command. These checks can run without a Bilibili account.
 
 ## Hosted preview
+
+The release candidate records the local validation and remaining host checks. Publishing Bilibili Toy requires completion of the promotional video and publisher authorization. [Release candidate](audits/T2-B-release-candidate.md)
 
 When the publisher authorizes an upload, use `toy login` with the creator account that has Toy permissions. Run `toy create --help-json --json` or `toy update --help-json --json` first, since the accepted arguments depend on the installed CLI. In the verified CLI, `toy create build/packages/sofaraway-toy.zip --slug sofaraway --visibility link-only --json` creates a preview upload for a new Toy, and `toy update <id> build/packages/sofaraway-toy.zip --json` previews a package for an existing Toy. Both commands upload the ZIP. Keep `--yes` out of preview commands, since it submits for review. Supply publisher-approved metadata and any required poster or icon according to the current CLI help.
 

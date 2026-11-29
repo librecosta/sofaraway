@@ -13,7 +13,7 @@
 | ELSEWHERE pairs its single-hue lighting score with fixed corridor installations and a real S-curve | [Long corridor lighting and S-curve](contracts/D0-B3-A1-F2-long-corridor-lighting-s-curve.md) | [F2 validation](audits/D0-B3-A1-F2-validation.md) |
 | ELSEWHERE rewards early main completion with fixed Encore gates and a streamed light-only ending | [Encore and Afterglow](contracts/D0-B3-A1-F3-encore-afterglow.md) | [F3 validation](audits/D0-B3-A1-F3-validation.md) |
 | ELSEWHERE offers Impossible and the menu tracks local results per volume and difficulty | [Impossible and local records](contracts/D0-B3-A1-F4-impossible-local-records.md) | [F4 validation](audits/D0-B3-A1-F4-validation.md) |
-| Main and Encore share geometry-based Precision and Near Miss. Scores use the isolated `precision-v2` ruleset. | [Scoring and record contract](audits/T1-D1-precision-near-miss-scoring.md) | [T1-D1 verification](audits/T1-D1-precision-near-miss-scoring.md#verification-and-artifacts) |
+| Main and Encore share geometry-based Precision and Near Miss. Current scores use the isolated `precision-v5` ruleset. | [Current scoring contract](engineering.md#compatibility-contracts) | [Original T1-D1 design and verification](audits/T1-D1-precision-near-miss-scoring.md) |
 | T1-E-F2 opens each Toy Volume board to Standard Normal escapes on Main, Challenge and Bonus. | [Current eligibility](toy-development.md#leaderboards-and-competitive-records) | [Route and ceiling checks](../tests/core/toy-competition.test.ts) |
 | The shared player UI uses borderless controls, an optional score-driven lighting layer and isolated Debug fixtures | [Interface and UI State Studio](contracts/D0-C1-borderless-interface-motion-state-studio.md) | [C1 validation](audits/D0-C1-validation.md) |
 | BSD-3-Clause applies to the project. Static hosting serves the prerendered artifact. | [License](../LICENSE), [Hosting](verification.md#hosting-the-production-build) | [D0-A1 license reconciliation](https://github.com/librecosta/sofaraway/blob/d98cbcaf5d720258f2d6192e71e82ef62acf0929/docs/audits/D0-A1-gameplay-report.md), [C0-D release audit](https://github.com/librecosta/sofaraway/blob/d98cbcaf5d720258f2d6192e71e82ef62acf0929/docs/audits/C0-D-release-readiness-report.md) |
@@ -27,10 +27,11 @@
 - [F5-F1 fullscreen and Immersive Mouse](audits/F5-F1-fullscreen-immersive-input.md). Immersive Mouse is opt-in by default in the current code.
 - [F6-M1 mobile orientation](audits/F6-M1-mobile-orientation.md) and [F6-B1 regional artifact isolation](https://github.com/librecosta/sofaraway/commit/5aafe3c). Use the [current hosting guide](verification.md#hosting-the-production-build) for Web release checks.
 - [T1-A bilingual player UI and Auto Boost](audits/T1-A-shared-localization.md).
+- [T2-B feature freeze and release candidate](audits/T2-B-release-candidate.md).
 
 ## Proposals
 
-- T0 evaluated a third distribution for Bilibili Toy. The [compatibility audit](audits/T0-toy-platform-compatibility.md) records the local probe and remaining host checks. The [distribution and localization design](contracts/T0-distribution-localization-proposal.md) and [player features design](contracts/T0-toy-player-features-proposal.md) are proposals. The production build described by the hosting guide covers the two Web regions.
+- T0 proposed the Bilibili Toy distribution. The [compatibility audit](audits/T0-toy-platform-compatibility.md), [distribution and localization design](contracts/T0-distribution-localization-proposal.md) and [player features design](contracts/T0-toy-player-features-proposal.md) preserve the original investigation. See the [current Toy development and release workflow](toy-development.md).
 
 ## Reproducing the original A0 comparison
 

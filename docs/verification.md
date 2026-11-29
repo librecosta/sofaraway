@@ -28,6 +28,27 @@ npm run typecheck && npm test
 | CONTROL export failures | `npm run test:b0 -- tests/browser/descent-export.spec.ts` injects failures into the real offline exporter and checks cancellation, cleanup and retry. |
 | Rendering and resources | `npm run test:perf` runs the main browser performance cases. `npm run test:stability` runs the extended benchmarks, resource lifecycle and full-song soak. `STABILITY_CHROMIUM_CHANNEL=chrome` selects installed Chrome. |
 
+## Release-candidate checks
+
+Use a synchronized `dev` revision for all three targets. Run `npm run typecheck`
+and `npm run test:unit -- tests/core`. Build INTL and CN Web in sequence. After
+each build, test `tests/release/region.spec.ts` and the static artifact,
+crawl directives and prerender checks in `tests/release/release.spec.ts`
+with `playwright.release.config.ts`. Keep the selected `VITE_REGION` for
+the browser run. Save each Web artifact before the next Web build replaces it.
+
+After both Web builds, run the Toy release, native adapter, leaderboard and
+player services cases with `npm run test:toy` and the corresponding files in
+`tests/toy/`. These cover the nested static mount and use offline mocks or
+an intercepted SDK for platform capabilities. Run `npm run package:toy` last,
+check the ZIP with the [official Toy Doctor](toy-development.md#official-preflight),
+and record its byte size, entry count and SHA-256 with the verified source
+revision. Inspect the static file lists and keep the BSD license, both OFL
+notices and the bundled third-party notices in each target.
+
+Use the [release-candidate report](audits/T2-B-release-candidate.md) for the
+real-host checks and the Bilibili publication gate.
+
 ## Performance comparisons
 
 Check out the reference commit in a separate worktree and run `npm ci`, `npm run build`, and `npm run build:harness` there. Set `STABILITY_REFERENCE_DIR` to its absolute `build` directory, which must contain `client` and `harness`. Run `npm run test:stability` in the candidate worktree. For a narrow scenic comparison, use `npm run test:stability -- --grep @scenic-perf`, with optional `STABILITY_SCENES` and `STABILITY_SCENIC_FRAMES` overrides. Record the browser, renderer, resolution, DPR, quality, and repeated CPU/GPU samples. Report unavailable GPU timers separately from frame intervals. Use the [Technical Explorer laboratories](../app/routes.ts) and fixed-time captures to review visuals with the same inputs and quality.
@@ -56,7 +77,7 @@ On the Web or Toy development server, open Settings and enable **Gate Scoring Zo
 
 ## Hosting the production build
 
-Build both regions from the same `main` revision with Node 24 LTS. Vite reads
+Build both production regions from the approved `main` revision with Node 24 LTS. Vite reads
 `VITE_REGION` at build time. Unset and `intl` select the international build.
 `cn` adds the ICP and public security registrations to the prerendered game
 menu. The badge is inlined as a PNG in the China build. The international

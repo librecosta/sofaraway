@@ -123,16 +123,19 @@ test('crawl directives and public disclosure files match the indexable routes', 
 });
 
 test('prerendered metadata and visible fallback without scripting', async ({ browser, baseURL }) => {
+  const china = process.env.VITE_REGION === 'cn';
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
   try {
     await page.goto('/?vol=orbit');
     await expect(page).toHaveTitle(title);
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('lang', china ? 'zh-CN' : 'en');
     await expect(page.getByRole('heading', { name: 'SoFarAway' })).toBeVisible();
-    await expect(page.getByText('PROCEDURAL RUNNER', { exact: true })).toBeVisible();
-    await expect(page.getByText('MUSIC IN MOTION', { exact: true })).toBeVisible();
-    await expect(page.getByText(/enable JavaScript/i)).toBeVisible();
-    await expect(page.getByText('INITIALIZING', { exact: true })).toBeHidden();
+    await expect(page.getByText(china ? '程序化音乐跑酷' : 'PROCEDURAL RUNNER', { exact: true })).toBeVisible();
+    await expect(page.getByText(china ? '随节奏飞行' : 'MUSIC IN MOTION', { exact: true })).toBeVisible();
+    await expect(page.locator('noscript p')).toHaveText(china
+      ? '请启用 JavaScript，并使用支持 WebGL2 的浏览器游玩。'
+      : 'Enable JavaScript and use a WebGL2-capable browser to play.');
+    await expect(page.getByText(china ? '正在初始化' : 'INITIALIZING', { exact: true })).toBeHidden();
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', canonical);
     await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/favicon.svg');
     for (const [attribute, key, value] of [

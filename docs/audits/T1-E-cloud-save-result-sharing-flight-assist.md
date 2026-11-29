@@ -2,9 +2,9 @@
 
 Baseline `23ec6cd`. The three distributions keep the current `precision-v5` rules with a 50% Precision zone and a 30% Near Miss band.
 
-The follow-up removed Center Reticle. The current result card uses the LibreCosta brand mark and the Bilibili nickname provided by the SDK, with a localized fallback when the name is unavailable. The sections below describe the original milestone.
+The follow-up removed Center Reticle. T1-E-F1 introduced the current Holographic Flight Archive card with the LibreCosta brand mark and the Bilibili nickname provided by the SDK, with a localized fallback when the name is unavailable. The sections below describe the original milestone. [Release candidate and current host checklist](T2-B-release-candidate.md)
 
-## Flight assist
+## Historical flight assist
 
 **Center Reticle** is off by default and stored with each distribution's device settings. It uses the same display bounds as the canvas and renders above Standard and Sightseeing flights. Its center is independent of HUD safe areas, device pixel ratio and cursor position. Settings can change it during a pause without reconstructing the Runtime. The Studio includes an enabled Settings state.
 
@@ -35,4 +35,4 @@ The public SDK returns a key/value map from `getCloudStorage(keys)`, accepts a k
 ## Hosted verification after the promotional video
 
 - Confirm publisher authorization and stable Toy-scoped IDs on PC Web, Android and iOS. Verify cloud read and write access, session change behavior, concurrent device reconciliation and host error messages with isolated accounts and genuine runs.
-- Confirm the native image encoding, first-use album permissions, share-sheet targets and foreground return on current App versions. Verify preview fallback and the visual reticle with actual device safe areas.
+- Confirm the native image encoding, first-use album permissions, share-sheet targets and foreground return on current App versions. Verify the result preview and share controls inside the actual device safe areas.

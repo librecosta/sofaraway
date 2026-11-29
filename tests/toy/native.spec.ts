@@ -78,10 +78,16 @@ test('the release loads the official SDK URL and confirms native mode with actua
   const canvas = await page.locator('#gl').elementHandle();
   const html = page.locator('html');
   await expect(html).toHaveCSS('--safe-area-top', '38px');
-  const topControls = await page.locator('[data-menu-top]').boundingBox();
-  expect(topControls?.y).toBeGreaterThanOrEqual(38);
-  const sound = page.locator('[data-menu-top] button[aria-pressed]');
-  expect((await sound.boundingBox())!.x).toBeLessThan(195);
+  const topControls = page.locator('[data-menu-top]').getByRole('button');
+  await expect(topControls).toHaveCount(4);
+  const mockCapsuleWidth = 92;
+  const capsuleStart = page.viewportSize()!.width - mockCapsuleWidth;
+  for (const button of await topControls.all()) {
+    const bounds = (await button.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(4);
+    expect(bounds.y).toBeGreaterThanOrEqual(38);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(capsuleStart);
+  }
   await page.evaluate(() => Reflect.get(window, 'toyFixture').portrait());
   await page.waitForFunction(() => Reflect.get(window, 'toyFixture').readDone);
   await expect(html).toHaveCSS('--safe-area-top', '38px');
