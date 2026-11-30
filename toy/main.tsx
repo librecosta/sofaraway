@@ -24,7 +24,7 @@ if (__TOY_DEVELOPMENT__) {
     ([{ NativePlayer }]) => {
       boot?.reached(3);
       const fail = (error: unknown) => {
-        boot?.fail(4, 'React initialization failed');
+        boot?.fatal('React player failed');
         console.error(error);
       };
       try {

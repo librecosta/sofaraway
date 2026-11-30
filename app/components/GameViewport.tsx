@@ -95,6 +95,8 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   const cursor = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const rendererReady = useRef(false);
+  const startupComplete = useRef(false);
+  const [firstFrame, setFirstFrame] = useState(false);
   const panelReturnFocus = useRef<HTMLElement | null>(null);
   const runReturnFocus = useRef(false);
   const volumeTarget = useRef<VolumeId | null>(null);
@@ -184,6 +186,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
     let stale = false;
     let engine: Runtime | undefined;
     rendererReady.current = false;
+    if (startup) setFirstFrame(false);
     void import('../game/runtime/GameRuntime.client').then(({ Runtime }) => {
       if (stale || surface?.getSnapshot().lifecycle === 'closed') return;
       engine = new Runtime({
@@ -207,6 +210,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
           rendererReady.current = true;
           startup.rendererReady();
         } : undefined,
+        firstFrame: startup ? () => setFirstFrame(true) : undefined,
         started: extension?.started,
         settled: extension ? run => {
           setSettlement(run);
@@ -244,6 +248,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
 
   function startSelected(gesture: Event) {
     if (!runtime || snapshot.phase !== 'menu' || snapshot.error || action?.pending) return;
+    if (startup && !startupComplete.current) return;
     const id = volumeTarget.current;
     if (id && id !== snapshot.volumeId) {
       chooseVolume(id);
@@ -257,11 +262,26 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
     ...snapshot, phase: 'error', error: { kind: 'runtime', message: 'gameLoadFailed' },
   } : snapshot;
   useLayoutEffect(() => {
-    if (viewSnapshot.phase === 'menu' && !viewSnapshot.error) startup?.ready();
+    if (!startup || startupComplete.current) return;
     if (viewSnapshot.phase === 'unsupported' || viewSnapshot.phase === 'error') {
-      startup?.failed(rendererReady.current, viewSnapshot.error?.message ?? 'Game startup failed');
+      startup.failed(rendererReady.current, viewSnapshot.error?.message ?? 'Game startup failed');
     }
-  }, [startup, viewSnapshot.phase, viewSnapshot.error]);
+    if (!firstFrame || viewSnapshot.phase !== 'menu' || viewSnapshot.error) return;
+    const menu = viewport.current?.querySelector<HTMLElement>('#menu');
+    if (!menu) return;
+    // The render callback confirms a GPU submission. Give the committed menu a
+    // paint opportunity and wait for a nonempty viewport before revealing it.
+    const reveal = () => {
+      if (!menu.clientWidth || !menu.clientHeight) {
+        frame = requestAnimationFrame(reveal);
+        return;
+      }
+      startupComplete.current = true;
+      startup.ready();
+    };
+    let frame = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(frame);
+  }, [startup, firstFrame, viewSnapshot.phase, viewSnapshot.error]);
   const menuVisible = ['uninitialized', 'initializing', 'menu', 'starting', 'unsupported', 'error'].includes(viewSnapshot.phase);
   const modalOpen = !!panel || isBlockingFallback(viewSnapshot);
   const uiCursor = viewSnapshot.phase === 'menu' || viewSnapshot.phase === 'results';

@@ -5,7 +5,7 @@ const bootShell = '#toy-boot';
 const message = '#toy-boot-message';
 const retry = '#toy-boot-retry';
 const start = '[data-act=start]';
-const diagnostics = /BOOT-\d{2}|\bSDK\b|Resource load failed|Game module load failed|webglUnavailable/;
+const diagnostics = /BOOT-\d{2}|\bSDK\b|Resource load failed|Game module load failed|webglUnavailable|React player failed/;
 
 test('the HTML offers player-friendly recovery with JavaScript disabled', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
@@ -90,4 +90,73 @@ test('the nested release records all boot stages in order and removes the boot U
     .filter(item => item.name.startsWith('sofaraway:BOOT-'))
     .map(item => item.name.slice('sofaraway:'.length)));
   expect(stages).toEqual(['BOOT-01', 'BOOT-02', 'BOOT-03', 'BOOT-04', 'BOOT-05', 'BOOT-06']);
+});
+
+test('the startup view stays visible until a render frame and laid-out menu are available', async ({ page }) => {
+  await page.addInitScript(() => {
+    const requestFrame = window.requestAnimationFrame.bind(window);
+    const cancelFrame = window.cancelAnimationFrame.bind(window);
+    const deferred = new Map<number, FrameRequestCallback>();
+    let nextHandle = 0;
+    window.requestAnimationFrame = callback => {
+      if (document.documentElement.dataset.toyBootStage !== 'BOOT-05') return requestFrame(callback);
+      const handle = --nextHandle;
+      deferred.set(handle, callback);
+      return handle;
+    };
+    window.cancelAnimationFrame = handle => {
+      if (!deferred.delete(handle)) cancelFrame(handle);
+    };
+    window.addEventListener('release-test-frames', () => {
+      window.requestAnimationFrame = requestFrame;
+      window.cancelAnimationFrame = cancelFrame;
+      for (const callback of deferred.values()) requestFrame(callback);
+      deferred.clear();
+    }, { once: true });
+  });
+
+  await page.goto(entry);
+  await expect(page.locator(start)).toBeEnabled();
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-stage', 'BOOT-05');
+  await expect(page.locator(bootShell)).toBeVisible();
+  await expect(page.locator(retry)).toBeHidden();
+
+  // Hold the menu immediately before allowing the real animation and layout work to run.
+  const layoutHold = await page.addStyleTag({ content: '#menu { display: none !important; }' });
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('release-test-frames'));
+    for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-stage', 'BOOT-05');
+  await expect(page.locator(bootShell)).toBeVisible();
+
+  await layoutHold.evaluate(node => node.parentNode?.removeChild(node));
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-stage', 'BOOT-06');
+  await expect(page.locator(bootShell)).toHaveCount(0);
+});
+
+test('a React failure after ready restores the branded retry screen', async ({ page }) => {
+  await page.goto(entry);
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-stage', 'BOOT-06');
+  await expect(page.locator(bootShell)).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const create = document.createElement.bind(document);
+    document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+      if (tag === 'input') throw new Error('Injected React failure');
+      return create(tag, options);
+    }) as typeof document.createElement;
+  });
+  await page.locator('[data-act=settings]').click();
+
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-stage', 'BOOT-06');
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-error', 'BOOT-06');
+  await expect(page.locator('html')).toHaveAttribute('data-toy-boot-detail', 'React player failed');
+  await expect(page.locator(message)).toHaveText('暂时无法进入航道。');
+  await expect(page.locator(retry)).toBeVisible();
+  await expect(page.locator(bootShell)).not.toContainText(diagnostics);
+  await page.locator(retry).click();
+  await expect(page.locator(start)).toBeEnabled();
+  await expect(page.locator('html')).not.toHaveAttribute('data-toy-boot-error');
+  await expect(page.locator(bootShell)).toHaveCount(0);
 });

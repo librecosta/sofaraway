@@ -33,6 +33,7 @@ export interface RuntimeView {
   key?(key: string, event: KeyboardEvent): boolean;
   muted?(value: boolean): void;
   rendererReady?(): void;
+  firstFrame?(): void;
   started?(id: number): void;
   settled?(run: RunSettlement): void;
 }
@@ -77,6 +78,7 @@ export class Runtime implements GameRuntime {
   private nextPublish = 0;
   #nextDebug = 0;
   private frameTimes: number[] = [];
+  private firstFrameDrawn = false;
   private contextLost = false;
   private contextRecoveryTimer?: ReturnType<typeof setTimeout>;
   private cached = false;
@@ -638,7 +640,14 @@ export class Runtime implements GameRuntime {
           this.publishRun();
         }
         if (this.snapshot.phase !== 'paused' && this.snapshot.phase !== 'starting') this.trackFrame(dt);
-        if (!catchingUp) this.draw(sim, now);
+        if (!catchingUp) {
+          this.draw(sim, now);
+          if (this.view.firstFrame && !this.firstFrameDrawn && this.snapshot.phase === 'menu' &&
+              this.graphics?.gl.isContextLost() === false) {
+            this.firstFrameDrawn = true;
+            this.view.firstFrame();
+          }
+        }
       }
       this.schedule();
     } catch (error) {

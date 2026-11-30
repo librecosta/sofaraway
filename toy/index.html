@@ -13,6 +13,7 @@
         font-display: swap;
         src: url("../css/fonts/chakra-700.woff2") format("woff2");
       }
+      html, body { min-height: 100%; margin: 0; color: #eef8fc; background-color: #060e18; }
       #toy-boot {
         position: fixed;
         top: 0; right: 0; bottom: 0; left: 0;
@@ -29,7 +30,10 @@
         text-align: center;
         transition: opacity .2s ease-out;
       }
-      [data-toy-boot-stage="BOOT-06"] #toy-boot { opacity: 0; pointer-events: none; }
+      html[data-toy-boot-stage="BOOT-06"]:not([data-toy-boot-error]) #toy-boot {
+        opacity: 0;
+        pointer-events: none;
+      }
       .toy-boot-lockup { margin: auto; max-width: 100%; }
       .toy-boot-gate {
         position: relative;
@@ -115,6 +119,8 @@
         var stage = 1;
         var complete = false;
         var timer;
+        var revealTimer;
+        var view;
         var failure;
         var timeout = 25000;
         var english = false;
@@ -129,15 +135,19 @@
           }
         }
         function paint() {
-          var view = document.getElementById('toy-boot');
+          view = view || document.getElementById('toy-boot');
           if (!view) return;
           if (complete) {
             if (stage === 6) {
               view.setAttribute('aria-hidden', 'true');
-              setTimeout(function () { view.remove(); }, 220);
+              view.setAttribute('inert', '');
+              revealTimer = setTimeout(function () { view.remove(); }, 220);
             } else view.remove();
             return;
           }
+          if (!view.parentNode) document.body.insertBefore(view, document.body.firstChild);
+          view.removeAttribute('aria-hidden');
+          view.removeAttribute('inert');
           if (english) view.lang = 'en';
           var message = document.getElementById('toy-boot-message');
           var label = failure ? (english ? 'Unable to start the game.' : '暂时无法进入航道。')
@@ -149,10 +159,22 @@
         }
         function fail(step, reason) {
           if (complete || failure) return;
-          failure = Math.max(step, next());
+          report(Math.max(step, next()), reason);
+        }
+        function report(step, reason) {
+          failure = step;
           html.setAttribute('data-toy-boot-error', code(failure));
           html.setAttribute('data-toy-boot-detail', reason);
           paint();
+        }
+        function fatal(reason) {
+          if (stage !== 6) { fail(4, reason); return; }
+          // React can remove the player's entire tree after the initial handoff.
+          // The static loader remains available off-tree for this failure path.
+          if (failure) return;
+          clearTimeout(revealTimer);
+          complete = false;
+          report(6, reason);
         }
         function next() { return stage + 1; }
         function watch() {
@@ -197,7 +219,7 @@
           else { paint(); watch(); }
         }
 
-        window.sofarawayBoot = { reached: reached, fail: fail, dismiss: dismiss };
+        window.sofarawayBoot = { reached: reached, fail: fail, fatal: fatal, dismiss: dismiss };
         window.addEventListener('error', onError, true);
         window.addEventListener('unhandledrejection', onRejection);
         document.addEventListener('DOMContentLoaded', paint);
