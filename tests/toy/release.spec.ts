@@ -102,6 +102,28 @@ test('nested release ignores diagnostics, selects four volumes and persists play
   expect(errors).toEqual([]);
 });
 
+test('phone quality defaults to High and a saved choice takes precedence', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    baseURL, viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(entry);
+    await expect(page.locator(start)).toBeEnabled();
+    await page.locator('[data-act=settings]').tap();
+    await expect(page.locator('[data-q=high]')).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(key => localStorage.getItem(key), namespace + '.quality')).toBeNull();
+
+    await page.locator('[data-q=auto]').tap();
+    await expect.poll(() => page.evaluate(key => localStorage.getItem(key), namespace + '.quality')).toBe('auto');
+    await page.reload();
+    await expect(page.locator(start)).toBeEnabled();
+    await page.locator('[data-act=settings]').tap();
+    await expect(page.locator('[data-q=auto]')).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await page.close();
+  }
+});
+
 test('touch flight keeps Auto Boost through orientation changes and leaves other modes at cruise', async ({ browser, baseURL }) => {
   const page = await browser.newPage({
     baseURL, viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
@@ -186,8 +208,7 @@ test('a normal result keeps Best and Last plus handoff and locks in the Toy name
   await page.mouse.move(4, 4);
   await expect(page.locator('#over')).toBeVisible({ timeout: 24_000 });
   await expect(page.locator('#over-title')).toHaveText('飞行终止');
-  await expect(page.locator('#over')).toContainText('只有普通难度的场次可上榜。');
-  await expect(page.getByRole('button', { name: '提交成绩' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '提交成绩', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), recordsKey)).not.toBeNull();
   const observed = await page.evaluate(async ({ key, previousRecordsKey }) => {
     const requestedLock = document.documentElement.dataset.requestedLock;

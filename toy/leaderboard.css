@@ -137,3 +137,45 @@
   .toy-rank-panel > .toy-rank-list { grid-area: list; min-height: 0; }
   .toy-rank-list :is(td, th):last-child { width: 5.5rem; }
 }
+
+/* A native phone's available height can be shorter than its browser viewport. */
+[data-container-landscape] .toy-rank-panel {
+  width: min(100%, 45rem);
+  height: min(100%, 23rem);
+  display: grid;
+  grid-template: "header header" auto "volume actions" auto "list summary" minmax(0, 1fr)
+    / minmax(0, 1fr) minmax(12rem, 30%);
+  gap: .25rem .75rem;
+  padding: .5rem .75rem;
+}
+[data-container-landscape] .toy-rank-header { grid-area: header; }
+[data-container-landscape] .toy-rank-header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .7rem; }
+[data-container-landscape] .toy-rank-header h2 { font-size: 1.27rem; }
+[data-container-landscape] .toy-rank-eligibility { margin: 0; }
+[data-container-landscape] .toy-rank-selector { grid-area: volume; }
+[data-container-landscape] .toy-rank-actions { grid-area: actions; }
+[data-container-landscape] :is(.toy-rank-selector, .toy-rank-period) { gap: .5rem; }
+[data-container-landscape] .toy-rank-tab { font-size: .88rem; }
+[data-container-landscape] .toy-rank-panel > .toy-rank-summary {
+  grid-area: summary;
+  align-self: start;
+  grid-auto-flow: row;
+}
+[data-container-landscape] .toy-rank-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .25rem .5rem;
+  text-align: start;
+}
+[data-container-landscape] .toy-rank-summary > div + div {
+  border-inline-start: 0;
+  border-block-start: 2px solid #74ffdc2e;
+}
+[data-container-landscape] .toy-rank-list { grid-area: list; min-height: 0; }
+[data-container-landscape] .toy-rank-list :is(td, th) { padding: .24rem .4rem; }
+[data-container-landscape] .toy-rank-list th { position: sticky; top: 0; z-index: 1; background: #10191e; }
+[data-container-landscape] .toy-rank-list th:first-child { width: 3rem; }
+[data-container-landscape] .toy-rank-list :is(td, th):last-child { width: 5.5rem; }
+[data-container-landscape] .toy-rank-avatar { flex-basis: 1.4rem; height: 1.4rem; }

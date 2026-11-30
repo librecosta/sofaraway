@@ -276,6 +276,10 @@ export class NativeToyPlatform implements ToyPlatform {
       const sdk = await acquire();
       if (sdk && !signal.aborted) {
         mark('ready');
+        if (!this.state.onlineAvailable && typeof sdk.getUserProfile === 'function' &&
+            (typeof sdk.submitScore === 'function' || typeof sdk.getCloudStorage === 'function')) {
+          this.publish({ ...this.state, onlineAvailable: true });
+        }
         void connectContainer(sdk).catch(() => {});
       }
       return sdk;

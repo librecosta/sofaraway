@@ -24,7 +24,7 @@ export class ToyRequestBudget {
 
   private schedule() {
     clearTimeout(this.wake);
-    this.wake = setTimeout(() => this.changed(), this.limitedUntil - Date.now());
+    this.wake = setTimeout(() => this.changed(), Math.max(1, Math.ceil(this.limitedUntil - Date.now())));
   }
 
   limit() {

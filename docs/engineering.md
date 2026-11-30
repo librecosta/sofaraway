@@ -51,7 +51,7 @@ Auto Boost is a run preference that defaults to off.
 Start and Retry freeze it for the flight. Runtime merges it with manual Boost in the same input frame before each playable Standard step.
 Ordinary record eligibility applies. Fixed-time captures use their existing diagnostic flag. [Run policy](../app/game/core/run-policy.ts)
 
-Gate quality is judged at the swept collision point for both the main course and Encore. `precision-v5` uses a 50% Precision region and a 30% Near Miss band. Best, Last, the write lock and handoff are scoped to that ruleset. Toy leaderboard eligibility takes the same ruleset and the actual settlement of a Standard Normal escape on Main, Challenge or Bonus. [Current scoring constants](../app/game/core/scoring.ts) · [Current crossing rules](../app/game/core/crossing-quality.ts) · [Toy eligibility](toy-development.md#leaderboards-and-competitive-records)
+Gate quality is judged at the swept collision point for both the main course and Encore. `precision-v5` uses a 50% Precision region and a 30% Near Miss band. Best, Last, the write lock and handoff are scoped to that ruleset. Toy leaderboards use the same ruleset and accept actual Standard escapes and terminated flights on any difficulty and route. [Current scoring constants](../app/game/core/scoring.ts) · [Current crossing rules](../app/game/core/crossing-quality.ts) · [Toy eligibility](toy-development.md#leaderboards-and-competitive-records)
 
 | Surface | Authoritative artifact and expected behavior |
 | --- | --- |

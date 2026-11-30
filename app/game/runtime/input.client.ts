@@ -19,7 +19,8 @@ export class InputController {
   private mouseBoost = false;
   private pointerWidth = window.innerWidth;
   private pointerHeight = window.innerHeight;
-  private touch: { id: number; x: number; y: number } | null = null;
+  private touch: { id: number; x: number; y: number; sensitivity: number } | null = null;
+  private touchSensitivity = 1;
   private dragX = 0;
   private dragY = 0;
   private target: Point | null = null;
@@ -42,8 +43,8 @@ export class InputController {
     window.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') {
         if (!this.touch || this.touch.id !== e.pointerId) return;
-        this.dragX += (e.clientX - this.touch.x) / this.width;
-        this.dragY += (e.clientY - this.touch.y) / this.height;
+        this.dragX += (e.clientX - this.touch.x) * this.touch.sensitivity / this.width;
+        this.dragY += (e.clientY - this.touch.y) * this.touch.sensitivity / this.height;
         this.touch.x = e.clientX;
         this.touch.y = e.clientY;
         return;
@@ -87,8 +88,9 @@ export class InputController {
       }
       this.pointer.down = true;
       this.pointer.visible = true;
-      if (e.pointerType === 'touch') this.touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      else this.boostPointer = e.pointerId;
+      if (e.pointerType === 'touch') {
+        this.touch = { id: e.pointerId, x: e.clientX, y: e.clientY, sensitivity: this.touchSensitivity };
+      } else this.boostPointer = e.pointerId;
     }, { signal });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       window.addEventListener(type, e => {
@@ -113,6 +115,10 @@ export class InputController {
     window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()), { signal });
     window.addEventListener('blur', () => this.clear(), { signal });
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal });
+  }
+
+  setTouchSensitivity(multiplier: number) {
+    this.touchSensitivity = multiplier;
   }
 
   read(): InputFrame {

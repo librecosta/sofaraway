@@ -427,6 +427,10 @@ export class Runtime implements GameRuntime {
     if (this.snapshot.phase === 'menu' || this.snapshot.phase === 'results') this.publish({ autoBoost: value });
   }
 
+  setTouchSensitivity(multiplier: number) {
+    this.input?.setTouchSensitivity(multiplier);
+  }
+
   private requestImmersiveMouse(gesture?: Event) {
     const diagnosticRun = typeof __PLAYER_ONLY_TOY__ === 'undefined' &&
       (this.captureTime !== null || this.options?.diagnostics?.autoplay);

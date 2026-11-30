@@ -19,6 +19,7 @@ export interface ToyContainerState {
 export interface ToyPlatformState extends PlayerSurfaceState {
   readonly container: ToyContainerState | null;
   readonly canChangeMode: boolean;
+  readonly onlineAvailable?: boolean;
 }
 
 export const browserSurface: ToyPlatformState = { container: null, lifecycle: 'active', canChangeMode: false };
@@ -32,7 +33,7 @@ export interface ToyPlatform extends PlayerSurface {
   requestMode(mode: ContainerMode): Promise<void>;
 }
 
-export function confirmContainerMode(platform: ToyPlatform, mode: ContainerMode, signal: AbortSignal) {
+export function confirmContainerMode(platform: ToyPlatform, mode: ContainerMode, signal: AbortSignal, timeout = 2500) {
   return new Promise<boolean>(resolve => {
     if (signal.aborted || !platform.getSnapshot().canChangeMode) return resolve(false);
     let settled = false;
@@ -50,7 +51,7 @@ export function confirmContainerMode(platform: ToyPlatform, mode: ContainerMode,
       if (!canChangeMode || lifecycle === 'closed') return cancel();
       if (container?.orientation === mode.orientation && container.immersive === mode.immersive) finish(true);
     };
-    const timer = setTimeout(cancel, 2500);
+    const timer = setTimeout(cancel, timeout);
     const unsubscribe = platform.subscribe(check);
     signal.addEventListener('abort', cancel, { once: true });
     check();

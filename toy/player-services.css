@@ -10,6 +10,9 @@
   font: 600 1rem/1.45 var(--text);
 }
 .toy-service-notice:empty { display: none; }
+.toy-online-options { display: grid; gap: .18rem; }
+.toy-online-options label { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+.toy-online-options input { accent-color: var(--accent); inline-size: 1.15rem; block-size: 1.15rem; }
 .toy-cloud-bests {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));

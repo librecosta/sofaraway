@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { stat, utimes } from 'node:fs/promises';
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sofaraway.bilibili.sofaraway.dev.onlinePrompt.v1', 'seen'));
+});
+
 test('offline console updates the existing player and serves hot updates', async ({ page }) => {
   const requests = new Set<string>();
   page.on('request', request => requests.add(request.url()));

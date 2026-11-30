@@ -19,7 +19,10 @@ test('offline cloud sync waits for consent and isolates accounts, versions and t
   const device = JSON.stringify({ version: 1, standard: { elsewhere: { normal: {
     best: 550_000, last: { score: 20, outcome: 'TERMINATED' },
   } } }, sightseeing: {} });
-  await page.addInitScript(({ key, data }) => localStorage.setItem(key, data), { key: deviceKey, data: device });
+  await page.addInitScript(({ key, data }) => {
+    localStorage.setItem(key, data);
+    localStorage.setItem('sofaraway.bilibili.sofaraway.dev.onlinePrompt.v1', 'seen');
+  }, { key: deviceKey, data: device });
   await page.goto(dev);
   const frame = page.frameLocator('iframe');
   const log = page.getByRole('list', { name: 'Rank request log' });
@@ -52,6 +55,52 @@ test('offline cloud sync waits for consent and isolates accounts, versions and t
   await page.getByRole('combobox', { name: 'Account', exact: true }).selectOption('guest');
   await dialog.getByRole('button', { name: '授权并同步' }).click();
   await expect(dialog).toContainText('请登录哔哩哔哩');
+  expect(outbound).toEqual([]);
+});
+
+test('online setup is optional and a real terminated Standard run automatically publishes for the enrolled account', async ({ page }) => {
+  const outbound: string[] = [];
+  page.on('request', request => { if (!request.url().startsWith(dev)) outbound.push(request.url()); });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(() => {
+    localStorage.setItem('sofaraway.bilibili.sofaraway.dev.quality', 'low');
+    localStorage.setItem('sofaraway.bilibili.sofaraway.dev.difficulty', 'impossible');
+  });
+  await page.goto(dev);
+  const frame = page.frameLocator('iframe');
+  const log = page.getByRole('list', { name: 'Rank request log' });
+  const dialog = frame.getByRole('dialog', { name: '云存档' });
+  await expect(dialog).toBeVisible();
+  await expect(log.locator('li')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(frame.locator('[data-act=start]')).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('sofaraway.bilibili.sofaraway.dev.onlinePrompt.v1'))).toBe('seen');
+  await page.reload();
+  await expect(frame.locator('[data-act=start]')).toBeEnabled();
+  await expect(dialog).toHaveCount(0);
+  await expect(log.locator('li')).toHaveCount(0);
+
+  const cloud = frame.getByRole('button', { name: '云存档', exact: true });
+  await cloud.click();
+  await dialog.getByRole('button', { name: '启用所选功能' }).click();
+  await expect(dialog).toContainText('个人最高分已同步');
+  await expect(dialog.getByRole('checkbox', { name: '自动提交成绩' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: '自动同步云存档' })).toBeChecked();
+  await dialog.getByRole('button', { name: '关闭' }).click();
+  await frame.locator('[data-act=start]').click();
+  await expect(frame.getByRole('heading', { name: '飞行终止' })).toBeVisible({ timeout: 15_000 });
+  await expect(log.getByText(/^Submit \d+ to board 1$/)).toHaveCount(1);
+  await expect(log.getByText('Write personal cloud save', { exact: true })).toHaveCount(1);
+  await expect(frame.getByRole('button', { name: '提交成绩', exact: true })).toHaveCount(0);
+  await frame.getByRole('button', { name: '返回主菜单' }).click();
+
+  const account = page.getByRole('combobox', { name: 'Account', exact: true });
+  await account.selectOption('navigator');
+  await cloud.click();
+  // A different account has no opted-in features on this device.
+  await expect(dialog.getByRole('checkbox', { name: '自动提交成绩' })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: '自动同步云存档' })).not.toBeChecked();
   expect(outbound).toEqual([]);
 });
 

@@ -18,9 +18,10 @@ export function competition(run: RunSettlement) {
   const { policy, record, result } = run;
   if (run.scoringVersion !== SCORING_RULES_VERSION) return { reason: 'version' } as const;
   if (policy.mode !== 'standard' || !policy.scoring || policy.showcaseRoute !== null) return { reason: 'mode' } as const;
-  if (policy.difficulty !== 'normal') return { reason: 'difficulty' } as const;
-  if (result.title !== 'ESCAPED') return { reason: 'finish' } as const;
-  if (!result.route || !Object.hasOwn(ROUTE_GATE_MULTIPLIERS, result.route)) return { reason: 'route' } as const;
+  if (result.title !== 'ESCAPED' && result.title !== 'TERMINATED') return { reason: 'finish' } as const;
+  if (result.route === undefined ? result.title === 'ESCAPED' : !Object.hasOwn(ROUTE_GATE_MULTIPLIERS, result.route)) {
+    return { reason: 'route' } as const;
+  }
   if (result.neutralized !== 0 || (result.encore?.neutralized ?? 0) !== 0) return { reason: 'recovery' } as const;
   if (!policy.interactiveRandomRun || policy.allowSimulationDiagnostics) return { reason: 'policy' } as const;
   const score = totalRunScore(record);

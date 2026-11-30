@@ -50,6 +50,7 @@ export class MockToyPlatform implements ToyPlatform {
       } } : null,
       lifecycle: next.lifecycle,
       canChangeMode: next.available && next.preset !== 'desktop' && next.lifecycle === 'active',
+      onlineAvailable: next.available,
     };
     for (const listener of this.listeners) listener();
   }

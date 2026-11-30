@@ -77,11 +77,11 @@ Run `npm run package:toy` after the Web builds to produce
 ### Bilibili Toy
 
 The Toy player uses supported Bilibili App controls for orientation and
-immersion. Each Volume has an all-time and weekly leaderboard. A genuine
-Standard Normal escape on Main, Challenge or Bonus can be submitted from
-Results with the current scoring rules and zero gates neutralized by recovery.
-On supported hosts, players can authorize cloud sync for their personal Bests
-and share a 1440 × 1080 Holographic Flight Archive card from Results.
+immersion. Each Volume has an all-time and weekly leaderboard. Genuine
+Standard flights can submit scores on any difficulty and route using the
+current scoring rules and zero gates neutralized by recovery. On supported
+hosts, players can enable automatic submission and cloud sync for their personal
+Bests, and share a 1440 × 1080 Holographic Flight Archive card from Results.
 See the [eligibility and host checks](docs/toy-development.md).
 
 ### Tests

@@ -1,10 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { DecodeButton } from '../app/components/DecodeButton';
 import { GameDialog } from '../app/components/GameDialog';
 import { VOLUMES } from '../app/game/core/volumes';
 import { usePlayerText } from '../app/i18n/PlayerLocale';
 import { classes as c } from '../app/styles/classes';
 import type { CloudSaveClient } from './cloud-save';
+import type { OnlineChoices, OnlinePlay } from './online-play';
 import './player-services.css';
 
 const en = {
@@ -18,6 +19,11 @@ const en = {
   timeout: 'Sync timed out. Try again.', invalid: 'The cloud save is damaged.',
   session: 'The Bilibili session changed. Sync again.', incompatible: 'The cloud save uses a different course or scoring version.',
   localStorage: 'This device could not save the synced scores.',
+  setup: 'Set up online play', enable: 'Enable selected features',
+  rankAuto: 'Submit scores automatically', cloudAuto: 'Sync cloud saves automatically',
+  onlineHelp: 'Eligible scores can be published to the leaderboard. Cloud save syncs your personal Best scores.',
+  connecting: 'Connecting to Bilibili…',
+  onlineDenied: 'Bilibili did not authorize this online feature.', onlineUnavailable: 'This online feature is unavailable here.',
 };
 const zh: typeof en = {
   title: '云存档', connect: '授权并同步', sync: '同步最高分',
@@ -30,15 +36,53 @@ const zh: typeof en = {
   timeout: '同步超时，请重试。', invalid: '云存档数据已损坏。',
   session: '哔哩哔哩会话已切换，请重新同步。', incompatible: '云存档的关卡或计分版本与当前游戏不同。',
   localStorage: '当前设备无法保存同步的成绩。',
+  setup: '开通在线功能', enable: '启用所选功能',
+  rankAuto: '自动提交成绩', cloudAuto: '自动同步云存档',
+  onlineHelp: '上榜会公开合格成绩，云存档会同步个人最高分。',
+  connecting: '正在连接哔哩哔哩…',
+  onlineDenied: '哔哩哔哩未授权此在线功能。', onlineUnavailable: '当前环境无法使用此在线功能。',
 };
 
-export function CloudSaveButton({ open }: { open(): void }) {
+export function CloudSaveButton({ open, online, offer }: { open(): void; online: OnlinePlay; offer: boolean }) {
   const { text } = usePlayerText();
-  return <DecodeButton className={c('btn', 'tiny')} data-act="cloud-save" onClick={open}
-    label={text.locale === 'zh-CN' ? zh.title : en.title} />;
+  const copy = text.locale === 'zh-CN' ? zh : en;
+  useEffect(() => {
+    online.setMenuActive(offer);
+    return () => online.setMenuActive(false);
+  }, [online, offer]);
+  useLayoutEffect(() => {
+    if (!offer || !online.prompt) return;
+    online.dismissPrompt();
+    open();
+  }, [offer, online, open]);
+  return <DecodeButton className={c('btn', 'tiny')} data-act="cloud-save" onClick={open} label={copy.title} />;
 }
 
-export function CloudSavePanel({ client, close }: { client: CloudSaveClient; close(): void }) {
+function OnlineOptions({ online, copy }: { online: OnlinePlay; copy: typeof en }) {
+  useSyncExternalStore(online.subscribe, online.getSnapshot);
+  const [draft, setDraft] = useState<OnlineChoices>({ rank: true, cloud: true });
+  const selected = online.connected ? online.choices : draft;
+  const change = (key: keyof OnlineChoices, enabled: boolean) => {
+    const next = { ...selected, [key]: enabled };
+    if (online.connected) online.choose(next);
+    else setDraft(next);
+  };
+  const state = online.view;
+  const status = state === 'idle' || state === 'ready' ? '' : state === 'connecting' ? copy.connecting
+    : state === 'permission' ? copy.onlineDenied : state === 'unsupported' ? copy.onlineUnavailable : copy[state];
+  return <section className="toy-online-options" aria-label={copy.setup}>
+    <p>{copy.onlineHelp}</p>
+    <label><input type="checkbox" checked={selected.rank} onChange={event => change('rank', event.target.checked)}
+      disabled={state === 'connecting'} />{copy.rankAuto}</label>
+    <label><input type="checkbox" checked={selected.cloud} onChange={event => change('cloud', event.target.checked)}
+      disabled={state === 'connecting'} />{copy.cloudAuto}</label>
+    {!online.connected && <button type="button" className="toy-rank-control" disabled={online.busy || !selected.rank && !selected.cloud}
+      onClick={() => online.authorize(selected)}>{copy.enable}</button>}
+    {status && <div role="status" className="toy-service-notice">{status}</div>}
+  </section>;
+}
+
+export function CloudSavePanel({ client, online, close }: { client: CloudSaveClient; online?: OnlinePlay; close(): void }) {
   const { text } = usePlayerText();
   const copy = text.locale === 'zh-CN' ? zh : en;
   useSyncExternalStore(client.subscribe, client.getSnapshot);
@@ -53,6 +97,7 @@ export function CloudSavePanel({ client, close }: { client: CloudSaveClient; clo
           <span aria-hidden="true">×</span>
         </button>
       </header>
+      {online && <OnlineOptions online={online} copy={copy} />}
       <p>{copy.consent}</p>
       <button type="button" className="toy-rank-control" disabled={!client.canSync} onClick={client.sync}>
         {client.authorized ? copy.sync : copy.connect}

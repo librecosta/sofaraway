@@ -7,6 +7,11 @@ const dev = 'http://127.0.0.1:5174/';
 const mount = 'https://www.bilibili.com/toy/sofaraway/';
 const sdk = 'https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js';
 
+async function skipOnlineSetup(page: Page, development = true) {
+  const namespace = development ? 'sofaraway.bilibili.sofaraway.dev' : 'sofaraway.bilibili.sofaraway';
+  await page.addInitScript(key => localStorage.setItem(key, 'seen'), `${namespace}.onlinePrompt.v1`);
+}
+
 async function capture(page: Page, name: string) {
   if (!process.env.TOY_CAPTURE_RANKS) return;
   const output = '.local/t1-d';
@@ -19,6 +24,7 @@ test('offline standings keep separate boards and periods with readable portrait 
   const outbound: string[] = [];
   page.on('request', request => { if (!request.url().startsWith(dev)) outbound.push(request.url()); });
   await page.setViewportSize({ width: 1440, height: 1040 });
+  await skipOnlineSetup(page);
   await page.goto(dev);
   const frame = page.frameLocator('iframe');
   const open = frame.getByRole('button', { name: '排行榜', exact: true });
@@ -34,7 +40,7 @@ test('offline standings keep separate boards and periods with readable portrait 
   }
   await open.click();
   const dialog = frame.getByRole('dialog', { name: '排行榜' });
-  await expect(dialog.getByText('标准模式 · 普通难度 · 任意路线成功撤离')).toBeVisible();
+  await expect(dialog.getByText('标准模式 · 所有难度与路线')).toBeVisible();
   await expect(dialog.getByRole('row')).toHaveCount(7);
   await expect(dialog).toContainText('134,200');
   await expect(dialog.getByText('我的最高分', { exact: true })).toBeVisible();
@@ -83,7 +89,7 @@ test('offline standings keep separate boards and periods with readable portrait 
   await frame.locator('[data-act=closesettings]').click();
   await frame.getByRole('button', { name: 'Leaderboards' }).click();
   await expect(frame.getByRole('dialog', { name: 'Leaderboards' })).toContainText('All time');
-  await expect(frame.getByText('Standard · Normal · Escape on any route')).toBeVisible();
+  await expect(frame.getByText('Standard · All difficulties and routes')).toBeVisible();
   await expect(frame.getByRole('row')).toHaveCount(7);
   await capture(page, 'leaderboard-en-desktop');
   expect(outbound).toEqual([]);
@@ -91,6 +97,7 @@ test('offline standings keep separate boards and periods with readable portrait 
 
 test('mock result submission is opt-in and handles failures and high-water ranks', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1040 });
+  await skipOnlineSetup(page);
   await page.goto(dev);
   const frame = page.frameLocator('iframe');
   const log = page.getByRole('list', { name: 'Rank request log' });
@@ -174,6 +181,7 @@ for (const { route, locale, volume, routeLabel, submitLabel, sentLabel, write } 
 
 test('mock board discards account and closed-panel replies and offers an empty-state refresh', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await skipOnlineSetup(page);
   await page.goto(dev);
   const frame = page.frameLocator('iframe');
   const open = frame.getByRole('button', { name: '排行榜', exact: true });
@@ -230,6 +238,7 @@ test('hosted desktop release uses the same SDK script without native container s
       };
     ` });
   });
+  await skipOnlineSetup(page, false);
   await page.goto(mount + 'index.html?seed=1&dev=1#rankFixture');
   await expect(page.locator('[data-act=start]')).toBeEnabled();
   const calls = () => page.evaluate(() => Reflect.get(window, 'rankCalls') ?? []);

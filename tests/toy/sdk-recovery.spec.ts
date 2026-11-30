@@ -26,6 +26,7 @@ async function serveFrame(page: Page, wrapper: string) {
 
 test('the published iframe retries the SDK without blocking gameplay or calling App methods on PC', async ({ page }) => {
   await page.clock.install();
+  await page.addInitScript(() => localStorage.setItem('sofaraway.bilibili.sofaraway.onlinePrompt.v1', 'seen'));
   let requests = 0;
   let rejectInitial: () => void;
   const firstRequest = new Promise<void>(resolve => { rejectInitial = resolve; });

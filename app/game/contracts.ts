@@ -11,6 +11,7 @@ export type BaseDifficulty = typeof difficulties[number];
 export type Difficulty = BaseDifficulty | 'impossible';
 export const qualities = ['high', 'auto', 'low'] as const;
 export type QualityTier = typeof qualities[number];
+export const touchSensitivityRange = { min: 75, max: 200, step: 5, default: 160 } as const;
 export type PauseReason = 'user' | 'background' | 'context' | 'pointer-lock' | 'orientation';
 export type OrientationPreference = 'landscape' | 'portrait';
 export type GamePhase = 'uninitialized' | 'initializing' | 'menu' | 'starting' | 'playing'
@@ -149,6 +150,7 @@ export interface GameRuntime {
   setDynamicLights(value: boolean): void;
   setImmersiveMouse(value: boolean): void;
   setAutoBoost(value: boolean): void;
+  setTouchSensitivity(multiplier: number): void;
   getSnapshot(): GameSnapshot;
   subscribe(listener: () => void): () => void;
   dispose(): void;

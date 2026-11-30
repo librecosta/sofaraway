@@ -125,6 +125,178 @@ test('cloud writes require opt-in and a matching account at start, result, and m
   } finally { stop(); }
 });
 
+test('automatic cloud pulls once and only publishes a better flight started after opt-in', async () => {
+  storage();
+  let remote = encodeCloudBests([{ ...entry, best: 90 }]);
+  const platform: CloudPlatform = {
+    session: () => 0, subscribeSession: () => () => {}, identity: async () => 'pilot',
+    readCloud: vi.fn(async () => remote), writeCloud: vi.fn(async value => { remote = value; }),
+  };
+  const client = new CloudSaveClient(platform, 'test-automatic', new ToyRequestBudget());
+  const stop = client.connect();
+  try {
+    client.started(run.id);
+    client.setAutomatic('pilot');
+    client.settled(run);
+    await vi.waitFor(() => expect(client.view.status).toBe('ready'));
+    expect(platform.readCloud).toHaveBeenCalledOnce();
+    expect(platform.writeCloud).not.toHaveBeenCalled();
+    expect(client.scores[0]?.best).toBe(90);
+    client.setAutomatic('pilot');
+
+    const lower: RunSettlement = { ...run, id: 2, record: { score: 89, outcome: 'TERMINATED' },
+      result: { ...run.result, title: 'TERMINATED', encore: undefined } };
+    client.started(lower.id);
+    client.settled(lower);
+    expect(platform.readCloud).toHaveBeenCalledOnce();
+
+    const improved = { ...run, id: 3 };
+    client.started(improved.id);
+    client.settled(improved);
+    client.settled(improved);
+    await vi.waitFor(() => expect(decodeCloudBests(remote)).toEqual([entry]));
+    expect(platform.readCloud).toHaveBeenCalledTimes(2);
+    expect(platform.writeCloud).toHaveBeenCalledOnce();
+
+    client.setAutomatic(undefined);
+    const afterDisable = { ...run, id: 4, record: { ...run.record, score: 15_000 } };
+    client.started(afterDisable.id);
+    client.settled(afterDisable);
+    expect(platform.readCloud).toHaveBeenCalledTimes(2);
+    expect(platform.writeCloud).toHaveBeenCalledOnce();
+  } finally { stop(); }
+});
+
+test('an automatic cloud operation cannot import or publish after an account switch', async () => {
+  storage();
+  let owner = 'pilot', epoch = 0;
+  const listeners = new Set<() => void>();
+  let complete!: (value: string) => void;
+  const previousRead = new Promise<string>(resolve => { complete = resolve; });
+  const platform: CloudPlatform = {
+    session: () => epoch,
+    subscribeSession: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+    identity: async () => owner,
+    readCloud: vi.fn(async () => owner === 'pilot' ? previousRead : encodeCloudBests([other])),
+    writeCloud: vi.fn(async () => {}),
+  };
+  const client = new CloudSaveClient(platform, 'test-automatic-session', new ToyRequestBudget());
+  const stop = client.connect();
+  try {
+    client.setAutomatic('pilot');
+    await vi.waitFor(() => expect(platform.readCloud).toHaveBeenCalledOnce());
+    client.started(run.id);
+    owner = 'navigator';
+    epoch++;
+    for (const listener of listeners) listener();
+    client.setAutomatic('navigator');
+    client.settled(run);
+    complete(encodeCloudBests([entry]));
+    await vi.waitFor(() => expect(client.scores).toEqual([other]));
+    expect(platform.readCloud).toHaveBeenCalledTimes(2);
+    expect(platform.writeCloud).not.toHaveBeenCalled();
+  } finally { stop(); }
+});
+
+test('automatic cloud retains a better result that settles while an older Best is being written', async () => {
+  storage();
+  let complete!: () => void;
+  const pendingWrite = new Promise<void>(resolve => { complete = resolve; });
+  let remote: string | null = null;
+  const writeCloud = vi.fn(async (value: string) => { remote = value; });
+  writeCloud.mockImplementationOnce(async value => { await pendingWrite; remote = value; });
+  const platform: CloudPlatform = {
+    session: () => 0, subscribeSession: () => () => {}, identity: async () => 'pilot',
+    readCloud: vi.fn(async () => remote), writeCloud,
+  };
+  const client = new CloudSaveClient(platform, 'test-automatic-concurrent', new ToyRequestBudget());
+  const stop = client.connect();
+  try {
+    client.setAutomatic('pilot');
+    client.started(run.id);
+    client.settled(run);
+    await vi.waitFor(() => expect(writeCloud).toHaveBeenCalledOnce());
+
+    const faster = { ...run, id: 2, record: { ...run.record, score: 20_000 } };
+    client.started(faster.id);
+    client.settled(faster);
+    expect(writeCloud).toHaveBeenCalledOnce();
+    complete();
+
+    await vi.waitFor(() => expect(decodeCloudBests(remote)).toEqual([{ ...entry, best: 20_650 }]));
+    expect(platform.readCloud).toHaveBeenCalledTimes(2);
+    expect(writeCloud).toHaveBeenCalledTimes(2);
+  } finally { stop(); }
+});
+
+test('platform denial stops auto sync and reports the affected account', async () => {
+  const platform: CloudPlatform = {
+    session: () => 0, subscribeSession: () => () => {}, identity: async () => 'pilot',
+    readCloud: vi.fn(async () => { throw new RankError('permission'); }), writeCloud: vi.fn(async () => {}),
+  };
+  const denied = vi.fn();
+  const client = new CloudSaveClient(platform, 'test-automatic-denial', new ToyRequestBudget(), denied);
+  const stop = client.connect();
+  try {
+    client.setAutomatic('pilot');
+    await vi.waitFor(() => expect(client.view).toEqual({ status: 'failed', reason: 'permission' }));
+    expect(denied).toHaveBeenCalledExactlyOnceWith('pilot', 'permission');
+    expect(client.automatic).toBe(false);
+    client.started(run.id);
+    client.settled(run);
+    expect(platform.readCloud).toHaveBeenCalledOnce();
+    expect(platform.writeCloud).not.toHaveBeenCalled();
+  } finally { stop(); }
+});
+
+test('an improved Best receives one backoff retry after a transient cloud write failure', async () => {
+  storage();
+  const writeCloud = vi.fn(async () => { throw new RankError('network'); });
+  const platform: CloudPlatform = {
+    session: () => 0, subscribeSession: () => () => {}, identity: async () => 'pilot',
+    readCloud: async () => null, writeCloud,
+  };
+  const client = new CloudSaveClient(platform, 'test-automatic-retry', new ToyRequestBudget());
+  const stop = client.connect();
+  try {
+    client.setAutomatic('pilot');
+    await vi.waitFor(() => expect(client.view.status).toBe('ready'));
+    vi.useFakeTimers();
+    client.started(run.id);
+    client.settled(run);
+    await vi.waitFor(() => expect(client.view).toEqual({ status: 'failed', reason: 'network' }));
+    expect(writeCloud).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(writeCloud).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(writeCloud).toHaveBeenCalledTimes(2);
+  } finally { stop(); }
+});
+
+test('a permission denial after an epoch change reports the original account', async () => {
+  let epoch = 0;
+  let notify!: () => void;
+  let deny!: (error: RankError) => void;
+  const response = new Promise<string | null>((_resolve, reject) => { deny = reject; });
+  const platform: CloudPlatform = {
+    session: () => epoch, subscribeSession: listener => { notify = listener; return () => {}; },
+    identity: async () => 'pilot', readCloud: vi.fn(() => response), writeCloud: vi.fn(async () => {}),
+  };
+  const blocked = vi.fn();
+  const client = new CloudSaveClient(platform, 'test-automatic-late-denial', new ToyRequestBudget(), blocked);
+  const stop = client.connect();
+  try {
+    client.setAutomatic('pilot');
+    await vi.waitFor(() => expect(platform.readCloud).toHaveBeenCalledOnce());
+    epoch++;
+    notify();
+    deny(new RankError('permission'));
+    await vi.waitFor(() => expect(blocked).toHaveBeenCalledExactlyOnceWith('pilot', 'permission'));
+    expect(client.automatic).toBe(false);
+    expect(platform.writeCloud).not.toHaveBeenCalled();
+  } finally { stop(); }
+});
+
 test('a late read cannot import or write when the verified account changed without an event', async () => {
   storage();
   let resolveRead!: (value: string) => void;

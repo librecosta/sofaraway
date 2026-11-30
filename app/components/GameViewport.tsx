@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { initialSnapshot } from '../game/contracts';
+import { initialSnapshot, touchSensitivityRange } from '../game/contracts';
 import type { Difficulty, ExperienceMode, GameOptions, GameRuntime, GameSnapshot, OrientationPreference, QualityTier, VolumeId } from '../game/contracts';
 import type { Runtime } from '../game/runtime/GameRuntime.client';
 import type { PlayerSurface } from '../game/runtime/player-surface';
 import type { RunSettlement } from '../game/runtime/run-settlement';
 import { immersiveMouseSupported, subscribeImmersiveMouseSupport } from '../game/runtime/immersive-mouse.client';
 import { FullscreenOrientation, isCompactTouchDevice } from '../game/runtime/screen-orientation.client';
-import { readOrientationPreference } from '../game/runtime/settings.client';
+import { readOrientationPreference, readTouchSensitivity } from '../game/runtime/settings.client';
 import type { PlayerSettings } from '../game/runtime/settings.client';
 import { usePlayerText } from '../i18n/PlayerLocale';
 import { classes as c } from '../styles/classes';
@@ -52,13 +52,14 @@ interface Props {
   compliance?: ReactNode;
   surface?: PlayerSurface;
   extension?: {
-    menu(open: OpenExtensionPanel, volume: VolumeId): ReactNode;
+    menu(open: OpenExtensionPanel, volume: VolumeId, ready: boolean): ReactNode;
     results(run: RunSettlement, snapshot: GameSnapshot, open: OpenExtensionPanel): ReactNode;
     started?(id: number): void;
     settled?(run: RunSettlement): void;
   };
   display?: {
     touch: boolean;
+    touchSensitivity?: boolean;
     compactLandscape?: boolean;
     startLabel?: string;
     status?: string;
@@ -88,6 +89,8 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   const [fullscreenState, setFullscreenState] = useState({ available: false, active: false });
   const [fullscreenFailed, setFullscreenFailed] = useState(false);
   const [orientation, setOrientation] = useState<OrientationPreference | null>(null);
+  const [touchSensitivity, setTouchSensitivity] = useState<number>(touchSensitivityRange.default);
+  const touchSensitivityEnabled = display?.touchSensitivity === true;
   const orientationLock = useRef<FullscreenOrientation | null>(null);
   const immersiveMouseAvailable = useSyncExternalStore(subscribeImmersiveMouseSupport, mouseSupported, unsupportedOnServer);
   const snapshot = useMenuSnapshot(runtime);
@@ -238,6 +241,12 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   }, [canvasLabel]);
 
   useEffect(() => {
+    const value = touchSensitivityEnabled ? readTouchSensitivity(settings) : 100;
+    setTouchSensitivity(value);
+    runtime?.setTouchSensitivity(value / 100);
+  }, [runtime, settings, touchSensitivityEnabled]);
+
+  useEffect(() => {
     if (!runtime || snapshot.error?.kind === 'graphics' ||
       ['uninitialized', 'initializing', 'unsupported', 'error', 'disposed'].includes(snapshot.phase)) return;
     if (previousRequest.current === requested) return;
@@ -372,6 +381,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   const hideFullscreen = !!surface && !action && !fullscreenState.available;
   return (
     <main ref={viewport} data-container-touch={display?.touch || undefined}
+      data-container-landscape={display?.compactLandscape || undefined}
       className={c('viewport', (orientation !== null || display?.touch === true) && 'compact-touch',
       display?.compactLandscape === true && 'compact-native-landscape',
       customCursor && 'custom-cursor', showcaseFlight && 'showcase-flight')}
@@ -416,7 +426,8 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
             share={share} socialLinks={socialLinks} fullscreen={fullscreen} fullscreenActive={fullscreenState.active}
             displayLabel={action?.label} displayPending={action?.pending} displayStatus={display?.status}
             fullscreenHidden={hideFullscreen} touchStartLabel={display?.startLabel} compliance={compliance}
-            extra={extension?.menu(openExtensionPanel, snapshot.volumeId)} />
+            extra={extension?.menu(openExtensionPanel, snapshot.volumeId, snapshot.phase === 'menu' &&
+              !snapshot.error && !modalOpen && (!startup || firstFrame))} />
           {!showcase && <GameHUD runtime={runtime} />}
           <ResultsScreen snapshot={snapshot} restart={event => void runtime?.start(false, event.nativeEvent)} menu={returnToMenu}>
             {snapshot.phase === 'results' && settlement && snapshot.result === settlement.result &&
@@ -444,6 +455,11 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
         {...(typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__ && runtime
           ? { setGateQualityDebug: runtime.setGateQualityDebug } : {})}
         immersiveMouseAvailable={immersiveMouseAvailable && !display?.touch} setImmersiveMouse={setImmersiveMouse} setAutoBoost={setAutoBoost}
+        touchSensitivity={touchSensitivityEnabled ? { value: touchSensitivity, change(value) {
+          setTouchSensitivity(value);
+          runtime?.setTouchSensitivity(value / 100);
+          settings.save('touchSensitivity', value);
+        } } : undefined}
         orientation={(action ? display?.orientation : undefined) ??
           (orientation !== null && (!surface || fullscreenState.available) ? { value: orientation, choose: chooseOrientation } : undefined)}
         fullscreen={action ? { ...action, available: true, status: display?.status } :

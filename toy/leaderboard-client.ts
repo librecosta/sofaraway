@@ -17,6 +17,13 @@ interface Attempt {
   view: Submission;
 }
 
+type AutomaticBlock = 'login' | 'permission' | 'session' | 'unsupported';
+interface AutomaticAccount {
+  id: string;
+  verify(signal: AbortSignal): Promise<string>;
+  blocked?(reason: AutomaticBlock): void;
+}
+
 const boardTtl = 120_000;
 const unavailable = Infinity;
 const loading = { status: 'loading' } as const;
@@ -27,6 +34,8 @@ export class LeaderboardClient {
   private readonly cache = new Map<string, BoardView>();
   private readonly attempts = new WeakMap<RunSettlement, Attempt>();
   private readonly readFailures = new Map<string, number>();
+  private automatic?: AutomaticAccount;
+  private activeRun?: { id: number; account: AutomaticAccount };
   private session = 0;
   private version = 0;
   private operations = new AbortController();
@@ -56,6 +65,7 @@ export class LeaderboardClient {
       off?.();
       offBudget();
       this.operations.abort();
+      this.automatic = this.activeRun = undefined;
       clearTimeout(this.wake);
       this.deadlines.clear();
       this.cache.clear();
@@ -69,6 +79,7 @@ export class LeaderboardClient {
     this.session = next;
     this.operations.abort();
     this.operations = new AbortController();
+    this.automatic = this.activeRun = undefined;
     this.cache.clear();
     this.readFailures.clear();
     this.changed();
@@ -95,7 +106,7 @@ export class LeaderboardClient {
 
   private fail(error: unknown, count: number): Failure {
     const kind = rankFailure(error);
-    if (kind === 'limited') return { kind, retryAt: this.budget.limit() };
+    if (kind === 'limited') return { kind, retryAt: this.limited ? this.budget.retryAt : this.budget.limit() };
     const retryAt = kind === 'unsupported' || kind === 'invalid' || kind === 'session' ? unavailable : leaderboardNow() + retryBackoff(count);
     this.notifyAt(retryAt);
     return { kind, retryAt };
@@ -160,7 +171,31 @@ export class LeaderboardClient {
     return { status: 'failed', error: { kind: 'session', retryAt: unavailable } };
   }
 
+  setAutomatic(account: AutomaticAccount | undefined) {
+    this.syncSession();
+    if (account?.id === this.automatic?.id) return;
+    this.automatic = account;
+    this.activeRun = undefined;
+  }
+
+  started(id: number) {
+    this.syncSession();
+    this.activeRun = this.automatic ? { id, account: this.automatic } : undefined;
+  }
+
+  settled(run: RunSettlement) {
+    this.syncSession();
+    const activeRun = this.activeRun;
+    if (activeRun?.id !== run.id) return;
+    this.activeRun = undefined;
+    this.requestSubmit(run, activeRun.account);
+  }
+
   submit(run: RunSettlement) {
+    this.requestSubmit(run);
+  }
+
+  private requestSubmit(run: RunSettlement, automatic?: AutomaticAccount) {
     this.syncSession();
     const candidate = competition(run), view = this.submission(run);
     const signal = this.operations.signal;
@@ -173,22 +208,51 @@ export class LeaderboardClient {
     this.changed();
     const operation = new AbortController();
     const cancel = () => operation.abort();
+    let dispatched = false;
     signal.addEventListener('abort', cancel, { once: true });
     const timeout = setTimeout(() => {
       if (!this.current(signal)) return;
-      attempt.view = { status: 'failed', error: this.fail(new RankError('timeout'), attempt.count), pending: true };
+      attempt.view = { status: 'failed', error: this.fail(new RankError('timeout'), attempt.count), pending: dispatched };
       cancel();
       this.changed();
     }, requestTimeout);
-    void (this.platform?.submit(board, score, operation.signal) ?? Promise.reject(new RankError('unsupported'))).then(best => {
+    const send = () => {
+      dispatched = true;
+      return this.platform?.submit(board, score, operation.signal) ?? Promise.reject(new RankError('unsupported'));
+    };
+    const request = automatic ? (async () => {
+      if (this.automatic !== automatic || !this.current(signal)) throw new RankError('session');
+      const owner = await automatic.verify(operation.signal);
+      if (!this.current(signal) || operation.signal.aborted || this.automatic !== automatic || owner !== automatic.id) {
+        throw new RankError('session');
+      }
+      if (this.limited) throw new RankError('limited');
+      return send();
+    })() : send();
+    void request.then(best => {
       if (!this.current(signal)) return;
       attempt.view = { status: 'sent', best };
       this.cache.delete(`${board}/all`);
       this.cache.delete(`${board}/week`);
     }, error => {
-      if (!this.current(signal)) return;
+      const kind = rankFailure(error);
+      if (!this.current(signal)) {
+        // Closing the platform consent dialog may invalidate the SDK epoch before its rejection arrives.
+        if (dispatched && kind === 'permission') automatic?.blocked?.(kind);
+        return;
+      }
+      if (operation.signal.aborted && !dispatched) return;
+      if (automatic && this.automatic !== automatic && !dispatched) {
+        this.attempts.delete(run);
+        return;
+      }
       attempt.view = { status: 'failed', error: attempt.view.status === 'failed' && attempt.view.pending &&
-        rankFailure(error) === 'session' ? attempt.view.error : this.fail(error, attempt.count) };
+        kind === 'session' ? attempt.view.error : this.fail(error, attempt.count) };
+      if (automatic && this.automatic === automatic &&
+        (kind === 'permission' || kind === 'login' || kind === 'session' || kind === 'unsupported')) {
+        this.automatic = this.activeRun = undefined;
+        automatic.blocked?.(kind);
+      }
     }).finally(() => {
       clearTimeout(timeout);
       signal.removeEventListener('abort', cancel);
