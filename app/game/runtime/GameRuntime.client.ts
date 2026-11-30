@@ -32,6 +32,7 @@ export interface RuntimeView {
   debug?(text: string): void;
   key?(key: string, event: KeyboardEvent): boolean;
   muted?(value: boolean): void;
+  rendererReady?(): void;
   started?(id: number): void;
   settled?(run: RunSettlement): void;
 }
@@ -148,6 +149,7 @@ export class Runtime implements GameRuntime {
     try {
       const diagnostics = typeof __PLAYER_ONLY_TOY__ === 'undefined' ? options.diagnostics : undefined;
       this.graphics = new Graphics(canvas, options.quality, this.mobile(), diagnostics);
+      this.view.rendererReady?.();
       this.input = new InputController(canvas, () => this.snapshot.phase === 'playing' && this.snapshot.mode !== 'showcase', this.keydown,
         diagnostics?.cursor, options.compactViewport || !!this.surface);
       this.immersiveMouse = new ImmersiveMouse(canvas, active => {

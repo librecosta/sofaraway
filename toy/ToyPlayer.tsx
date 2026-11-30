@@ -14,6 +14,8 @@ import { ResultShareButton, ResultSharePanel } from './ResultShare';
 import { ToyRequestBudget } from './request-budget';
 import './player.css';
 
+type Startup = React.ComponentProps<typeof GameViewport>['startup'];
+
 const defaultLocale = defaultLocaleFor('cn', 'bilibili');
 const namespace = 'sofaraway.bilibili.sofaraway';
 const settings = createPlayerSettings(__TOY_DEVELOPMENT__ ? namespace + '.dev' : namespace);
@@ -29,7 +31,7 @@ const copy = {
 const getBrowserSurface = () => browserSurface;
 const subscribeBrowser = () => () => {};
 
-export function ToyPlayer({ platform }: { platform?: ToyPlatform }) {
+export function ToyPlayer({ platform, startup }: { platform?: ToyPlatform; startup?: Startup }) {
   const [volume, chooseVolume] = useState<VolumeId>('elsewhere');
   const preference = useLocalePreference(settings, defaultLocale);
   const [orientation, setOrientation] = useState(() => readOrientationPreference(settings));
@@ -93,15 +95,16 @@ export function ToyPlayer({ platform }: { platform?: ToyPlatform }) {
   if (lifecycle === 'closed') return <p className="toy-closed" role="status">{text.closed}</p>;
 
   return <PlayerLocaleProvider {...preference}>
-    <PlayerWithServices platform={platform} volume={volume} chooseVolume={chooseVolume}
+    <PlayerWithServices platform={platform} volume={volume} chooseVolume={chooseVolume} startup={startup}
       display={{ touch, startLabel: touch ? text.start : undefined, orientation: direction, action,
         status: pending ? text.pending : failed ? text.failed : undefined }} />
   </PlayerLocaleProvider>;
 }
 
-function PlayerWithServices({ platform, volume, chooseVolume, display }: {
+function PlayerWithServices({ platform, volume, chooseVolume, display, startup }: {
   platform?: ToyPlatform; volume: VolumeId; chooseVolume(volume: VolumeId): void;
   display: React.ComponentProps<typeof GameViewport>['display'];
+  startup?: Startup;
 }) {
   const [{ ranks, cloud }] = useState(() => {
     const budget = new ToyRequestBudget();
@@ -111,7 +114,7 @@ function PlayerWithServices({ platform, volume, chooseVolume, display }: {
   useEffect(() => ranks.connect(), [ranks]);
   useEffect(() => cloud.connect(), [cloud]);
 
-  return <GameViewport settings={settings} volume={volume} chooseVolume={chooseVolume} surface={platform} display={display}
+  return <GameViewport settings={settings} volume={volume} chooseVolume={chooseVolume} surface={platform} display={display} startup={startup}
     launch={() => ({ options: readPlayerOptions(settings, volume) })} extension={{
       started: cloud.started,
       settled: cloud.settled,

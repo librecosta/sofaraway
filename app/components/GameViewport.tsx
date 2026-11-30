@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { initialSnapshot } from '../game/contracts';
 import type { Difficulty, ExperienceMode, GameOptions, GameRuntime, GameSnapshot, OrientationPreference, QualityTier, VolumeId } from '../game/contracts';
@@ -65,10 +65,15 @@ interface Props {
     action?: { active: boolean; label: string; toggle(): void; pending: boolean };
   };
   diagnostics?: { output: ReactNode; write(text: string): void; launchFailed(error: unknown): void };
+  startup?: {
+    rendererReady(): void;
+    ready(): void;
+    failed(rendererReady: boolean, reason: string): void;
+  };
 }
 
 export function GameViewport({ settings, volume: requested, chooseVolume, launch, onQualityChanged, renderCredits,
-  share, shareNotice, socialLinks, compliance, diagnostics, surface, display, extension }: Props) {
+  share, shareNotice, socialLinks, compliance, diagnostics, surface, display, extension, startup }: Props) {
   const { text } = usePlayerText();
   const canvasLabel = text.t('canvasLabel');
   const currentCanvasLabel = useRef(canvasLabel);
@@ -89,6 +94,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   const viewport = useRef<HTMLElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
+  const rendererReady = useRef(false);
   const panelReturnFocus = useRef<HTMLElement | null>(null);
   const runReturnFocus = useRef(false);
   const volumeTarget = useRef<VolumeId | null>(null);
@@ -177,6 +183,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
     if (openSettings) setPanel('settings');
     let stale = false;
     let engine: Runtime | undefined;
+    rendererReady.current = false;
     void import('../game/runtime/GameRuntime.client').then(({ Runtime }) => {
       if (stale || surface?.getSnapshot().lifecycle === 'closed') return;
       engine = new Runtime({
@@ -196,6 +203,10 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
         debug: diagnostics?.write,
         key: (key, event) => keys.current(key, event),
         muted: value => settings.save('muted', value),
+        rendererReady: startup ? () => {
+          rendererReady.current = true;
+          startup.rendererReady();
+        } : undefined,
         started: extension?.started,
         settled: extension ? run => {
           setSettlement(run);
@@ -245,6 +256,12 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   const viewSnapshot: GameSnapshot = importError ? {
     ...snapshot, phase: 'error', error: { kind: 'runtime', message: 'gameLoadFailed' },
   } : snapshot;
+  useLayoutEffect(() => {
+    if (viewSnapshot.phase === 'menu' && !viewSnapshot.error) startup?.ready();
+    if (viewSnapshot.phase === 'unsupported' || viewSnapshot.phase === 'error') {
+      startup?.failed(rendererReady.current, viewSnapshot.error?.message ?? 'Game startup failed');
+    }
+  }, [startup, viewSnapshot.phase, viewSnapshot.error]);
   const menuVisible = ['uninitialized', 'initializing', 'menu', 'starting', 'unsupported', 'error'].includes(viewSnapshot.phase);
   const modalOpen = !!panel || isBlockingFallback(viewSnapshot);
   const uiCursor = viewSnapshot.phase === 'menu' || viewSnapshot.phase === 'results';

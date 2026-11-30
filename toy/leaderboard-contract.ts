@@ -43,7 +43,7 @@ export interface MyRank {
   readonly rank: number;
   readonly score: number;
 }
-const failures = ['unsupported', 'login', 'permission', 'network', 'limited', 'timeout', 'invalid', 'session'] as const;
+const failures = ['sdkUnavailable', 'unsupported', 'login', 'permission', 'network', 'rejected', 'limited', 'timeout', 'invalid', 'session'] as const;
 export type RankFailure = typeof failures[number];
 export class RankError extends Error {
   constructor(readonly kind: RankFailure) { super(kind); }

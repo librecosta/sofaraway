@@ -35,7 +35,7 @@ test('the release contains only the player, relative assets and required license
     expect(bytes.toString(), path).not.toMatch(/live-gate-quality|GATE SCORING ZONES \(DEV\)|gateQualityDebug|setGateQualityDebug|gateQualityOverlay/);
   }
   const html = await (await request.get(entry)).text();
-  expect(html).toContain('<html lang="zh-CN">');
+  expect(html).toMatch(/<html\b[^>]*\blang="zh-CN"/);
   expect(html).toContain('src="./assets/');
   expect(html).not.toContain('canonical');
   for (const path of ['/', '/assets/', entry + '/elsewhere', mount + 'debug/', mount + 'assets/missing.js']) {

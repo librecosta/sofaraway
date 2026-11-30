@@ -19,14 +19,17 @@ type SDK = Partial<BilibiliServiceMethods> & { isSupport?(ability: Ability): Pro
 
 function classify(error: unknown) {
   if (error instanceof RankError) return error;
-  const { type, code } = (error ?? {}) as { type?: string; code?: number };
+  const { type, code, message } = (error ?? {}) as { type?: string; code?: number; message?: string };
   if (type === 'http_error' && code === 307044) return new RankError('limited');
-  if (type === 'not_logged_in' || code === -101) return new RankError('login');
+  // Hosted profile reads can return HTTP 200 with an unauthorized status and no SDK error code.
+  if (type === 'not_logged_in' || code === -101 ||
+      (type === 'http_error' && message === '[ToySDK] getUserProfile is unauthorized')) return new RankError('login');
   if (type === 'user_denied' || type === 'no_permission' || type === 'age_restricted' ||
       code === 307059 || code === 307060 || code === 307078) return new RankError('permission');
   if (type === 'unsupported') return new RankError('unsupported');
   if (type === 'timeout') return new RankError('timeout');
   if (type === 'invalid_param') return new RankError('invalid');
+  if (type === 'not_found' || type === 'http_error') return new RankError('rejected');
   return new RankError('network');
 }
 
@@ -85,7 +88,8 @@ export class BilibiliServices implements LeaderboardPlatform, CloudPlatform, Sha
           void Promise.resolve().then(() => sdk.isSupport!(ability)).then(resolve, reject).finally(() => clearTimeout(timer));
         });
         this.probes.set(ability, probe);
-        void probe.catch(() => { if (this.probes.get(ability) === probe) this.probes.delete(ability); });
+        const clear = () => { if (this.probes.get(ability) === probe) this.probes.delete(ability); };
+        void probe.then(supported => { if (supported !== true) clear(); }, clear);
       }
       const supported = await probe;
       if (signal.aborted || start !== this.session()) throw new RankError('session');

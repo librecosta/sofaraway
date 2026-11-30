@@ -1,13 +1,121 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-toy-boot-stage="BOOT-01">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" href="data:," />
     <title>SoFarAway</title>
+    <style>
+      #toy-boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10000; display: grid; place-content: center;
+        box-sizing: border-box; padding: 1.5rem; color: #e4f3ff; background: #08111a;
+        font: 16px/1.55 system-ui, sans-serif; text-align: center; overflow: auto; }
+      #toy-boot p { margin: .375rem 0; }
+      #toy-boot-code, #toy-boot-detail { color: #a7c1d8; font-family: monospace; overflow-wrap: anywhere; }
+      #toy-boot a { justify-self: center; margin-top: .5rem; padding: .5rem; color: #8ce8dc; }
+    </style>
+    <script>
+      (function () {
+        // Keep this independent of modules and of the SDK so it can report startup failures.
+        var html = document.documentElement;
+        var stage = 1;
+        var complete = false;
+        var timer;
+        var failure;
+        var detail;
+        var timeout = 25000;
+        var status = ['正在加载 SoFarAway…', '正在启动 SoFarAway…', '正在准备界面…',
+          '正在初始化图形…', '正在载入航道…'];
+
+        function code(step) { return 'BOOT-0' + step; }
+        function mark(step) {
+          html.setAttribute('data-toy-boot-stage', code(step));
+          if (window.performance && typeof window.performance.mark === 'function') {
+            window.performance.mark('sofaraway:' + code(step));
+          }
+        }
+        function paint() {
+          var view = document.getElementById('toy-boot');
+          if (!view) return;
+          if (complete) {
+            view.parentNode.removeChild(view);
+            return;
+          }
+          document.getElementById('toy-boot-code').textContent = code(failure || stage);
+          document.getElementById('toy-boot-message').textContent =
+            failure ? 'SoFarAway 启动失败，请重新加载。' : status[stage - 1];
+          var sdk = failure && html.getAttribute('data-toy-sdk');
+          document.getElementById('toy-boot-detail').textContent = (detail || '') + (sdk ? ' / SDK ' + sdk : '');
+        }
+        function fail(step, reason) {
+          if (complete || failure) return;
+          failure = Math.max(step, next());
+          detail = reason;
+          html.setAttribute('data-toy-boot-error', code(failure));
+          paint();
+        }
+        function next() { return stage + 1; }
+        function watch() {
+          clearTimeout(timer);
+          timer = setTimeout(function () { fail(next(), 'Startup timeout'); }, timeout);
+        }
+        function sameOrigin(url) {
+          var link = document.createElement('a');
+          link.href = url;
+          return link.protocol === location.protocol && link.host === location.host;
+        }
+        function onError(event) {
+          var target = event.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            var url = target.src || target.href;
+            var blocking = target.type === 'module' || target.rel === 'modulepreload' || target.rel === 'stylesheet';
+            if (blocking && url && sameOrigin(url)) {
+              var asset = url.split(/[?#]/)[0].split('/').pop();
+              fail(next(), 'Resource load failed / ' + asset.slice(0, 100));
+            }
+          } else if (target === window && (!event.filename || sameOrigin(event.filename))) {
+            fail(next(), 'JavaScript exception');
+          }
+        }
+        function onRejection() { fail(next(), 'Unhandled startup rejection'); }
+        function dismiss() {
+          complete = true;
+          clearTimeout(timer);
+          window.removeEventListener('error', onError, true);
+          window.removeEventListener('unhandledrejection', onRejection);
+          document.removeEventListener('DOMContentLoaded', paint);
+          paint();
+        }
+        function reached(step) {
+          if (complete || step !== next()) return;
+          stage = step;
+          failure = detail = undefined;
+          html.removeAttribute('data-toy-boot-error');
+          mark(step);
+          if (step === 6) dismiss();
+          else { paint(); watch(); }
+        }
+
+        window.sofarawayBoot = { reached: reached, fail: fail, dismiss: dismiss };
+        window.addEventListener('error', onError, true);
+        window.addEventListener('unhandledrejection', onRejection);
+        document.addEventListener('DOMContentLoaded', paint);
+        mark(stage);
+        if ('noModule' in document.createElement('script')) watch();
+        else fail(2, 'Module support unavailable or incomplete');
+      }());
+    </script>
   </head>
   <body>
+    <div id="toy-boot" lang="zh-CN">
+      <div role="status">
+        <p id="toy-boot-message">正在加载 SoFarAway…</p>
+        <p id="toy-boot-code">BOOT-01</p>
+        <p id="toy-boot-detail"></p>
+      </div>
+      <noscript>当前页面无法运行 JavaScript。</noscript>
+      <a href="">重新加载</a>
+    </div>
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>
