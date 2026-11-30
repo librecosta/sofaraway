@@ -11,6 +11,7 @@ export type BaseDifficulty = typeof difficulties[number];
 export type Difficulty = BaseDifficulty | 'impossible';
 export const qualities = ['high', 'auto', 'low'] as const;
 export type QualityTier = typeof qualities[number];
+export const touchSensitivityRange = { min: 75, max: 200, step: 5, default: 160 } as const;
 export type PauseReason = 'user' | 'background' | 'context' | 'pointer-lock' | 'orientation';
 export type OrientationPreference = 'landscape' | 'portrait';
 export type GamePhase = 'uninitialized' | 'initializing' | 'menu' | 'starting' | 'playing'
@@ -18,8 +19,8 @@ export type GamePhase = 'uninitialized' | 'initializing' | 'menu' | 'starting' |
 
 export type FlightMessage =
   | { readonly id: 'mainComplete' | 'mainCompleteEncore' | 'prismShield' }
-  | { readonly id: 'resonance' | 'clean'; readonly count: number }
-  | { readonly id: 'lumen' | 'encorePassed' | 'encoreClean'; readonly points: number };
+  | { readonly id: 'resonance'; readonly count: number }
+  | { readonly id: 'lumen' | 'encorePassed' | 'precisionBonus' | 'nearMissBonus'; readonly points: number };
 
 export type PlayerMessage = FlightMessage |
   { readonly id: 'fullscreenUnavailableNotice' | 'recoveringFlight' | 'recoveryBestIneligible' |
@@ -32,6 +33,8 @@ export interface RunResult {
   readonly planned: number;
   readonly encountered: number;
   readonly passed: number;
+  readonly precision: number;
+  readonly nearMiss: number;
   readonly unreached: number;
   readonly neutralized: number;
   readonly route?: RouteKind;
@@ -76,6 +79,7 @@ export interface GameSnapshot {
   readonly volume: number;
   readonly muted: boolean;
   readonly dynamicLights: boolean;
+  readonly gateQualityDebug?: boolean;
   readonly immersiveMouse: boolean;
   readonly autoBoost: boolean;
   readonly error: GameError | null;
@@ -111,7 +115,7 @@ export interface GameOptions {
   compactViewport?: boolean;
   saveRecords?: boolean;
   runSeed?: number;
-  diagnostics: Diagnostics;
+  diagnostics?: Diagnostics;
 }
 
 export interface Diagnostics {
@@ -146,6 +150,7 @@ export interface GameRuntime {
   setDynamicLights(value: boolean): void;
   setImmersiveMouse(value: boolean): void;
   setAutoBoost(value: boolean): void;
+  setTouchSensitivity(multiplier: number): void;
   getSnapshot(): GameSnapshot;
   subscribe(listener: () => void): () => void;
   dispose(): void;

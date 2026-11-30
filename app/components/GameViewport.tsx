@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { initialSnapshot } from '../game/contracts';
-import type { Difficulty, ExperienceMode, GameRuntime, GameSnapshot, OrientationPreference, QualityTier, VolumeId } from '../game/contracts';
-import { volumeById } from '../game/core/volumes';
+import { initialSnapshot, touchSensitivityRange } from '../game/contracts';
+import type { Difficulty, ExperienceMode, GameOptions, GameRuntime, GameSnapshot, OrientationPreference, QualityTier, VolumeId } from '../game/contracts';
 import type { Runtime } from '../game/runtime/GameRuntime.client';
+import type { PlayerSurface } from '../game/runtime/player-surface';
+import type { RunSettlement } from '../game/runtime/run-settlement';
 import { immersiveMouseSupported, subscribeImmersiveMouseSupport } from '../game/runtime/immersive-mouse.client';
 import { FullscreenOrientation, isCompactTouchDevice } from '../game/runtime/screen-orientation.client';
-import { readOptions, readOrientationPreference, saveSetting } from '../game/runtime/settings.client';
+import { readOrientationPreference, readTouchSensitivity } from '../game/runtime/settings.client';
+import type { PlayerSettings } from '../game/runtime/settings.client';
 import { usePlayerText } from '../i18n/PlayerLocale';
 import { classes as c } from '../styles/classes';
 import { CreditsPanel } from './CreditsPanel';
@@ -16,13 +17,13 @@ import { GameHUD } from './GameHUD';
 import { MainMenu } from './MainMenu';
 import { ResultsScreen } from './ResultsScreen';
 import { SettingsPanel } from './SettingsPanel';
-import { ShareToast, useShareToast } from './MenuUtilities';
 
 const noSubscribe = () => () => {};
 const getInitialSnapshot = () => initialSnapshot;
 const cueControls = 'button:not(:disabled), a[href], input[type="checkbox"]:not(:disabled)';
 const menuFields = ['phase', 'volumeId', 'difficulty', 'mode', 'quality', 'volume', 'muted', 'error', 'pauseReason', 'result',
-  'localRecord', 'newBest', 'message', 'dynamicLights', 'showcaseRoute', 'immersiveMouse', 'autoBoost'] as const;
+  'localRecord', 'newBest', 'message', 'dynamicLights', 'showcaseRoute', 'immersiveMouse', 'autoBoost',
+  ...(typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__ ? ['gateQualityDebug'] as const : [])] as const;
 const mouseSupported = () => immersiveMouseSupported();
 const unsupportedOnServer = () => false;
 
@@ -35,62 +36,92 @@ function useMenuSnapshot(runtime: GameRuntime | null) {
   }, getInitialSnapshot);
 }
 
-export function GameViewport({ compliance }: { compliance?: ReactNode }) {
+type ExtensionPanel = (close: () => void) => ReactNode;
+type OpenExtensionPanel = (render: ExtensionPanel) => void;
+
+interface Props {
+  settings: PlayerSettings;
+  volume: VolumeId;
+  chooseVolume(volume: VolumeId): void;
+  launch(): { options: GameOptions; hideUi?: boolean; openSettings?: boolean };
+  onQualityChanged?(quality: QualityTier): void;
+  renderCredits?(volume: VolumeId, close: () => void): ReactNode;
+  share?(): void;
+  shareNotice?: ReactNode;
+  socialLinks?: ReactNode;
+  compliance?: ReactNode;
+  surface?: PlayerSurface;
+  extension?: {
+    menu(open: OpenExtensionPanel, volume: VolumeId, ready: boolean): ReactNode;
+    results(run: RunSettlement, snapshot: GameSnapshot, open: OpenExtensionPanel): ReactNode;
+    started?(id: number): void;
+    settled?(run: RunSettlement): void;
+  };
+  display?: {
+    touch: boolean;
+    touchSensitivity?: boolean;
+    compactLandscape?: boolean;
+    startLabel?: string;
+    status?: string;
+    orientation?: { value: OrientationPreference; choose(value: OrientationPreference): void; pending: boolean };
+    action?: { active: boolean; label: string; toggle(): void; pending: boolean };
+  };
+  diagnostics?: { output: ReactNode; write(text: string): void; launchFailed(error: unknown): void };
+  startup?: {
+    rendererReady(): void;
+    ready(): void;
+    failed(rendererReady: boolean, reason: string): void;
+  };
+}
+
+export function GameViewport({ settings, volume: requested, chooseVolume, launch, onQualityChanged, renderCredits,
+  share, shareNotice, socialLinks, compliance, diagnostics, surface, display, extension, startup }: Props) {
   const { text } = usePlayerText();
   const canvasLabel = text.t('canvasLabel');
   const currentCanvasLabel = useRef(canvasLabel);
   currentCanvasLabel.current = canvasLabel;
-  const [search, setSearch] = useSearchParams();
-  const { pathname, hash } = useLocation();
-  const navigate = useNavigate();
-  const rawVolume = search.get('vol');
-  const requested = volumeById(rawVolume).id;
   const [runtime, setRuntime] = useState<Runtime | null>(null);
   const [mount, setMount] = useState(0);
-  const [panel, setPanel] = useState<'settings' | 'credits' | null>(null);
+  const [panel, setPanel] = useState<'settings' | 'credits' | 'extension' | null>(null);
+  const [extensionPanel, setExtensionPanel] = useState<ExtensionPanel | null>(null);
+  const [settlement, setSettlement] = useState<RunSettlement>();
   const [hideUi, setHideUi] = useState(false);
   const [fullscreenState, setFullscreenState] = useState({ available: false, active: false });
   const [fullscreenFailed, setFullscreenFailed] = useState(false);
   const [orientation, setOrientation] = useState<OrientationPreference | null>(null);
+  const [touchSensitivity, setTouchSensitivity] = useState<number>(touchSensitivityRange.default);
+  const touchSensitivityEnabled = display?.touchSensitivity === true;
   const orientationLock = useRef<FullscreenOrientation | null>(null);
   const immersiveMouseAvailable = useSyncExternalStore(subscribeImmersiveMouseSupport, mouseSupported, unsupportedOnServer);
-  const { notice, showNotice } = useShareToast();
-  const shareRequest = useRef(0);
   const snapshot = useMenuSnapshot(runtime);
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
-  const debug = useRef<HTMLPreElement>(null);
+  const rendererReady = useRef(false);
+  const startupComplete = useRef(false);
+  const [firstFrame, setFirstFrame] = useState(false);
   const panelReturnFocus = useRef<HTMLElement | null>(null);
   const runReturnFocus = useRef(false);
   const volumeTarget = useRef<VolumeId | null>(null);
   const previousRequest = useRef<VolumeId | null>(null);
   const keys = useRef<(key: string, event: KeyboardEvent) => boolean>(() => false);
 
-  useEffect(() => {
-    if (rawVolume !== 'drift') return;
-    const params = new URLSearchParams(search);
-    params.set('vol', requested);
-    void navigate({ pathname, search: `?${params.toString()}`, hash }, { replace: true, preventScrollReset: true });
-  }, [hash, navigate, pathname, rawVolume, requested, search]);
-
-  function chooseVolume(id: VolumeId) {
-    if (search.get('vol') === id) return;
-    const params = new URLSearchParams(search);
-    params.set('vol', id);
-    setSearch(params, { preventScrollReset: true });
-  }
-
-  function openPanel(value: 'settings' | 'credits') {
+  function openPanel(value: NonNullable<typeof panel>) {
     const focused = document.activeElement;
     panelReturnFocus.current = focused instanceof HTMLElement && focused !== document.body
       ? focused : viewport.current?.querySelector<HTMLElement>(`[data-act=${value}]`) ?? null;
     setPanel(value);
   }
 
+  function openExtensionPanel(render: ExtensionPanel) {
+    setExtensionPanel(() => render);
+    openPanel('extension');
+  }
+
   useEffect(() => {
     if (!panel) {
+      setExtensionPanel(null);
       panelReturnFocus.current?.focus();
       panelReturnFocus.current = null;
     }
@@ -106,6 +137,7 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
       if (snapshot.phase === 'menu' && !snapshot.error && !event.repeat && key === 'x' &&
         !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
+        if (action?.pending) return true;
         if (event.isTrusted) runtime?.playUiCue('press');
         startSelected(event);
         return true;
@@ -114,12 +146,10 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
     };
   });
 
-  useEffect(() => () => { shareRequest.current++; }, []);
-
   useEffect(() => {
     const root = viewport.current;
     if (!root || !isCompactTouchDevice()) return;
-    const preference = readOrientationPreference();
+    const preference = readOrientationPreference(settings);
     const events = new AbortController();
     const lock = new FullscreenOrientation(root, preference);
     orientationLock.current = lock;
@@ -154,14 +184,15 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
     canvas.id = 'gl';
     canvas.setAttribute('aria-label', currentCanvasLabel.current);
     element.append(canvas);
-    const params = new URLSearchParams(location.search);
-    setHideUi(params.get('ui') === '0');
-    if (params.get('panel') === '1') setPanel('settings');
-    const options = readOptions(params);
+    const { options, hideUi, openSettings } = launch();
+    setHideUi(!!hideUi);
+    if (openSettings) setPanel('settings');
     let stale = false;
     let engine: Runtime | undefined;
+    rendererReady.current = false;
+    if (startup) setFirstFrame(false);
     void import('../game/runtime/GameRuntime.client').then(({ Runtime }) => {
-      if (stale) return;
+      if (stale || surface?.getSnapshot().lifecycle === 'closed') return;
       engine = new Runtime({
         pointer(state) {
           if (!cursor.current) return;
@@ -176,15 +207,25 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
           const styles = flash.current.parentElement?.style;
           if (styles && Number(styles.getPropertyValue('--escape-white')) !== daylight) styles.setProperty('--escape-white', String(daylight));
         },
-        debug(text) { if (debug.current) debug.current.textContent = text; },
+        debug: diagnostics?.write,
         key: (key, event) => keys.current(key, event),
-        muted: value => saveSetting('muted', value),
-      });
+        muted: value => settings.save('muted', value),
+        rendererReady: startup ? () => {
+          rendererReady.current = true;
+          startup.rendererReady();
+        } : undefined,
+        firstFrame: startup ? () => setFirstFrame(true) : undefined,
+        started: extension?.started,
+        settled: extension ? run => {
+          setSettlement(run);
+          extension.settled?.(run);
+        } : undefined,
+      }, settings.namespace, surface);
       setRuntime(engine);
       return engine.initialize(canvas, { ...options, compactViewport: orientationLock.current !== null, saveRecords: true });
     }).catch(error => {
       if (!stale) {
-        if (params.get('dbg') === '1' && debug.current) debug.current.textContent = String(error);
+        diagnostics?.launchFailed(error);
         setImportError(true);
       }
     });
@@ -200,6 +241,12 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
   }, [canvasLabel]);
 
   useEffect(() => {
+    const value = touchSensitivityEnabled ? readTouchSensitivity(settings) : 100;
+    setTouchSensitivity(value);
+    runtime?.setTouchSensitivity(value / 100);
+  }, [runtime, settings, touchSensitivityEnabled]);
+
+  useEffect(() => {
     if (!runtime || snapshot.error?.kind === 'graphics' ||
       ['uninitialized', 'initializing', 'unsupported', 'error', 'disposed'].includes(snapshot.phase)) return;
     if (previousRequest.current === requested) return;
@@ -210,7 +257,8 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
   }, [runtime, requested, snapshot.volumeId, snapshot.phase, snapshot.error]);
 
   function startSelected(gesture: Event) {
-    if (!runtime || snapshot.phase !== 'menu' || snapshot.error) return;
+    if (!runtime || snapshot.phase !== 'menu' || snapshot.error || action?.pending) return;
+    if (startup && !startupComplete.current) return;
     const id = volumeTarget.current;
     if (id && id !== snapshot.volumeId) {
       chooseVolume(id);
@@ -223,6 +271,28 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
   const viewSnapshot: GameSnapshot = importError ? {
     ...snapshot, phase: 'error', error: { kind: 'runtime', message: 'gameLoadFailed' },
   } : snapshot;
+  useLayoutEffect(() => {
+    if (!startup || startupComplete.current) return;
+    if (viewSnapshot.phase === 'unsupported' || viewSnapshot.phase === 'error') {
+      startup.failed(rendererReady.current, viewSnapshot.error?.message ?? 'Game startup failed');
+    }
+    if (!firstFrame || viewSnapshot.phase !== 'menu' || viewSnapshot.error) return;
+    const menu = viewport.current?.querySelector<HTMLElement>('#menu');
+    const canvas = host.current?.querySelector('canvas');
+    if (!menu || !canvas) return;
+    // The render callback confirms a GPU submission. Give the committed menu a
+    // paint opportunity and wait for both visible layers to have layout.
+    const reveal = () => {
+      if (!menu.clientWidth || !menu.clientHeight || !canvas.clientWidth || !canvas.clientHeight) {
+        frame = requestAnimationFrame(reveal);
+        return;
+      }
+      startupComplete.current = true;
+      startup.ready();
+    };
+    let frame = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(frame);
+  }, [startup, firstFrame, viewSnapshot.phase, viewSnapshot.error]);
   const menuVisible = ['uninitialized', 'initializing', 'menu', 'starting', 'unsupported', 'error'].includes(viewSnapshot.phase);
   const modalOpen = !!panel || isBlockingFallback(viewSnapshot);
   const uiCursor = viewSnapshot.phase === 'menu' || viewSnapshot.phase === 'results';
@@ -241,45 +311,41 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
 
   function setDifficulty(value: Difficulty) {
     runtime?.setDifficulty(value);
-    if (runtime?.getSnapshot().difficulty === value) saveSetting('difficulty', value);
+    if (runtime?.getSnapshot().difficulty === value) settings.save('difficulty', value);
   }
 
   function setMode(value: ExperienceMode) {
     runtime?.setMode(value);
-    if (runtime?.getSnapshot().mode === value) saveSetting('mode', value);
+    if (runtime?.getSnapshot().mode === value) settings.save('mode', value);
   }
 
   function setDynamicLights(value: boolean) {
     runtime?.setDynamicLights(value);
-    if (runtime?.getSnapshot().dynamicLights === value) saveSetting('dynamicLights', value);
+    if (runtime?.getSnapshot().dynamicLights === value) settings.save('dynamicLights', value);
   }
 
   function setImmersiveMouse(value: boolean) {
     runtime?.setImmersiveMouse(value);
-    if (runtime?.getSnapshot().immersiveMouse === value) saveSetting('immersiveMouse', value);
+    if (runtime?.getSnapshot().immersiveMouse === value) settings.save('immersiveMouse', value);
   }
 
   function setAutoBoost(value: boolean) {
     if (!runtime || snapshot.phase !== 'menu') return;
     runtime.setAutoBoost(value);
-    if (runtime.getSnapshot().autoBoost === value) saveSetting('autoBoost', value);
+    if (runtime.getSnapshot().autoBoost === value) settings.save('autoBoost', value);
   }
 
   function chooseOrientation(value: OrientationPreference) {
     setOrientation(value);
-    saveSetting('orientation', value);
+    settings.save('orientation', value);
     orientationLock.current?.choose(value);
   }
 
   async function setQuality(value: QualityTier) {
     await runtime?.setQuality(value);
     if (runtime?.getSnapshot().quality !== value) return;
-    saveSetting('quality', value);
-    if (search.has('q')) {
-      const params = new URLSearchParams(search);
-      params.set('q', value);
-      setSearch(params, { replace: true, preventScrollReset: true });
-    }
+    settings.save('quality', value);
+    onQualityChanged?.(value);
   }
 
   function tryAgain(event?: MouseEvent<HTMLButtonElement>) {
@@ -292,25 +358,18 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
     else void runtime?.start(false, event?.nativeEvent);
   }
 
-  async function share() {
-    const url = new URL(location.pathname, location.origin).href;
-    const request = ++shareRequest.current;
-    try {
-      await navigator.clipboard.writeText(url);
-      if (request === shareRequest.current) showNotice(true);
-    } catch {
-      if (request === shareRequest.current) showNotice(false);
-    }
-  }
-
   async function fullscreen() {
+    if (action) {
+      action.toggle();
+      return;
+    }
     const element = viewport.current;
     try {
       if (!element || !fullscreenState.available) throw new Error('Fullscreen unavailable');
       if (document.fullscreenElement === element) await document.exitFullscreen();
       else {
         await element.requestFullscreen();
-        if (viewport.current === element) void orientationLock.current?.apply();
+        if (viewport.current === element) orientationLock.current?.choose(readOrientationPreference(settings));
       }
     } catch {
       setFullscreenFailed(true);
@@ -318,25 +377,31 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
     }
   }
 
+  const action = fullscreenState.active ? undefined : display?.action;
+  const hideFullscreen = !!surface && !action && !fullscreenState.available;
   return (
-    <main ref={viewport} className={c('viewport', orientation !== null && 'compact-touch',
+    <main ref={viewport} data-container-touch={display?.touch || undefined}
+      data-container-landscape={display?.compactLandscape || undefined}
+      className={c('viewport', (orientation !== null || display?.touch === true) && 'compact-touch',
+      display?.compactLandscape === true && 'compact-native-landscape',
       customCursor && 'custom-cursor', showcaseFlight && 'showcase-flight')}
       onPointerOver={event => {
         if (!uiCursor || !event.isTrusted || event.pointerType === 'touch') return;
         const control = (event.target as Element).closest(cueControls);
-        if (control && !control.hasAttribute('data-language') && !(event.relatedTarget instanceof Node && control.contains(event.relatedTarget))) {
+        if (control && !control.matches('[data-language], [data-display-action]') &&
+          !(event.relatedTarget instanceof Node && control.contains(event.relatedTarget))) {
           runtime?.playUiCue('hover');
         }
       }}
       onClickCapture={event => {
         if (!uiCursor || !event.isTrusted) return;
-        if ((event.target as Element).closest('[data-language]')) return;
+        if ((event.target as Element).closest('[data-language], [data-display-action]')) return;
         if ((event.target as Element).closest(cueControls)) runtime?.playUiCue('press');
         else runtime?.primeAudio();
       }}
       onKeyDownCapture={event => {
         if (uiCursor && event.isTrusted && !event.repeat && navigator.userActivation?.isActive &&
-          !(event.target as Element).closest('[data-language]')) runtime?.primeAudio();
+          !(event.target as Element).closest('[data-language], [data-display-action]')) runtime?.primeAudio();
       }}>
       <div ref={host} />
       <div id="cursor" ref={cursor} aria-hidden="true" hidden={!customCursor}>
@@ -358,9 +423,16 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
               if (!value) runtime?.playUiCue('press');
             }} onVolumeTarget={id => { volumeTarget.current = id; }}
             start={event => startSelected(event.nativeEvent)} settings={() => openPanel('settings')} credits={() => openPanel('credits')}
-            share={() => void share()} fullscreen={fullscreen} fullscreenActive={fullscreenState.active} compliance={compliance} />
+            share={share} socialLinks={socialLinks} fullscreen={fullscreen} fullscreenActive={fullscreenState.active}
+            displayLabel={action?.label} displayPending={action?.pending} displayStatus={display?.status}
+            fullscreenHidden={hideFullscreen} touchStartLabel={display?.startLabel} compliance={compliance}
+            extra={extension?.menu(openExtensionPanel, snapshot.volumeId, snapshot.phase === 'menu' &&
+              !snapshot.error && !modalOpen && (!startup || firstFrame))} />
           {!showcase && <GameHUD runtime={runtime} />}
-          <ResultsScreen snapshot={snapshot} restart={event => void runtime?.start(false, event.nativeEvent)} menu={returnToMenu} />
+          <ResultsScreen snapshot={snapshot} restart={event => void runtime?.start(false, event.nativeEvent)} menu={returnToMenu}>
+            {snapshot.phase === 'results' && settlement && snapshot.result === settlement.result &&
+              extension?.results(settlement, snapshot, openExtensionPanel)}
+          </ResultsScreen>
         </div>
         <div id="flash" ref={flash} />
         <div id="shade" />
@@ -369,17 +441,29 @@ export function GameViewport({ compliance }: { compliance?: ReactNode }) {
             if (snapshot.phase === 'paused') void runtime?.resume(true, event.nativeEvent);
             else void runtime?.start(true, event.nativeEvent);
           }} />}
-        {panel === 'credits' && <CreditsPanel volume={snapshot.volumeId} close={() => setPanel(null)} />}
-        <ShareToast notice={notice} />
+        {panel === 'credits' && (renderCredits
+          ? renderCredits(snapshot.volumeId, () => setPanel(null))
+          : <CreditsPanel close={() => setPanel(null)} />)}
+        {panel === 'extension' && extensionPanel?.(() => setPanel(null))}
+        {shareNotice}
       </div>
-      <pre id="errbox" ref={debug} />
+      {diagnostics?.output}
       {panel === 'settings' && <SettingsPanel snapshot={snapshot} close={() => setPanel(null)}
         chooseQuality={value => void setQuality(value)}
-        setVolume={value => { runtime?.setVolume(value); saveSetting('volume', Math.round(value * 100)); }}
+        setVolume={value => { runtime?.setVolume(value); settings.save('volume', Math.round(value * 100)); }}
         setMuted={value => runtime?.setMuted(value)} setDynamicLights={setDynamicLights}
-        immersiveMouseAvailable={immersiveMouseAvailable} setImmersiveMouse={setImmersiveMouse} setAutoBoost={setAutoBoost}
-        orientation={orientation !== null ? { value: orientation, choose: chooseOrientation } : undefined}
-        fullscreen={{ ...fullscreenState, toggle: () => void fullscreen(), failed: fullscreenFailed }} />}
+        {...(typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__ && runtime
+          ? { setGateQualityDebug: runtime.setGateQualityDebug } : {})}
+        immersiveMouseAvailable={immersiveMouseAvailable && !display?.touch} setImmersiveMouse={setImmersiveMouse} setAutoBoost={setAutoBoost}
+        touchSensitivity={touchSensitivityEnabled ? { value: touchSensitivity, change(value) {
+          setTouchSensitivity(value);
+          runtime?.setTouchSensitivity(value / 100);
+          settings.save('touchSensitivity', value);
+        } } : undefined}
+        orientation={(action ? display?.orientation : undefined) ??
+          (orientation !== null && (!surface || fullscreenState.available) ? { value: orientation, choose: chooseOrientation } : undefined)}
+        fullscreen={action ? { ...action, available: true, status: display?.status } :
+          { ...fullscreenState, toggle: () => void fullscreen(), failed: fullscreenFailed, hidden: hideFullscreen }} />}
     </main>
   );
 }

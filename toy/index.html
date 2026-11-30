@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN" data-toy-boot-stage="BOOT-01">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#060e18" />
+    <link rel="icon" href="data:," />
+    <title>SoFarAway</title>
+    <style>
+      @font-face {
+        font-family: "Chakra Petch";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../css/fonts/chakra-700.woff2") format("woff2");
+      }
+      html, body { min-height: 100%; margin: 0; color: #eef8fc; background-color: #060e18; }
+      #toy-boot {
+        position: fixed;
+        top: 0; right: 0; bottom: 0; left: 0;
+        z-index: 10000;
+        display: flex;
+        box-sizing: border-box;
+        padding: 1.25rem;
+        padding: calc(1.25rem + env(safe-area-inset-top)) calc(1.25rem + env(safe-area-inset-right))
+          calc(1.25rem + env(safe-area-inset-bottom)) calc(1.25rem + env(safe-area-inset-left));
+        overflow: auto;
+        color: #eef8fc;
+        background: #060e18 radial-gradient(ellipse at 50% 43%, #163743, #0b1b29 40%, #060e18 75%);
+        font: 400 .875rem/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+        text-align: center;
+        transition: opacity .2s ease-out;
+      }
+      html[data-toy-boot-stage="BOOT-06"]:not([data-toy-boot-error]) #toy-boot {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .toy-boot-lockup { margin: auto; max-width: 100%; }
+      .toy-boot-gate {
+        position: relative;
+        width: 6rem;
+        height: 6rem;
+        width: clamp(3.5rem, 21vmin, 7rem);
+        height: clamp(3.5rem, 21vmin, 7rem);
+        margin: 0 auto clamp(.85rem, 4vmin, 1.5rem);
+        background: radial-gradient(ellipse at center, #70ffdc29, transparent 65%);
+      }
+      .toy-boot-gate i {
+        position: absolute;
+        top: 0; right: 0; bottom: 0; left: 0;
+        background: linear-gradient(142deg, #baffea, #599ab2 45%, #2b617c 72%, #92f2e2);
+        clip-path: polygon(evenodd, 30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%,
+          0% 70%, 0% 30%, 30% 0%, 31% 2%, 2% 31%, 2% 69%, 31% 98%, 69% 98%, 98% 69%,
+          98% 31%, 69% 2%, 31% 2%);
+        opacity: .75;
+      }
+      .toy-boot-gate i:nth-child(2) { transform: scale(.74); opacity: .56; }
+      .toy-boot-gate i:nth-child(3) { transform: scale(.50); opacity: .42; }
+      .toy-boot-gate i:nth-child(4) {
+        transform: scale(.36);
+        opacity: 0;
+        animation: toy-boot-travel 2.55s ease-out infinite;
+      }
+      @keyframes toy-boot-travel {
+        0% { transform: scale(.36); opacity: 0; }
+        24% { opacity: .8; }
+        76%, 100% { transform: scale(1.15); opacity: 0; }
+      }
+      .toy-boot-title {
+        margin: 0;
+        font: 700 2rem/1.12 "Chakra Petch", system-ui, sans-serif;
+        font-size: clamp(1.625rem, 7.8vmin, 3rem);
+        letter-spacing: .045em;
+        text-shadow: 0 0 1.5rem #74ffdc28;
+      }
+      .toy-boot-progress {
+        display: flex;
+        gap: 4px;
+        width: 6.5rem;
+        margin: .9rem auto 0;
+      }
+      .toy-boot-progress i { flex: 1; height: 2px; background: #2c515c; transition: background-color .22s ease; }
+      [data-toy-boot-stage="BOOT-01"] .toy-boot-progress i:first-child,
+      [data-toy-boot-stage="BOOT-02"] .toy-boot-progress i:nth-child(-n+2),
+      [data-toy-boot-stage="BOOT-03"] .toy-boot-progress i:nth-child(-n+3),
+      [data-toy-boot-stage="BOOT-04"] .toy-boot-progress i:nth-child(-n+4),
+      [data-toy-boot-stage="BOOT-05"] .toy-boot-progress i:nth-child(-n+5),
+      [data-toy-boot-stage="BOOT-06"] .toy-boot-progress i { background: #8cebd5; }
+      .toy-boot-status { margin: .6rem 0 0; color: #b3cbd2; }
+      .toy-boot-retry {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-height: 44px;
+        margin: .75rem auto 0;
+        padding: 0 1.2rem;
+        border-radius: .35rem;
+        background: #16343f;
+        color: #a8ffeb;
+        text-decoration: none;
+      }
+      .toy-boot-retry[hidden] { display: none; }
+      .toy-boot-retry:focus-visible { outline: 2px solid #a8ffeb; outline-offset: 3px; }
+      html[data-toy-boot-error] .toy-boot-gate i:nth-child(4) { animation: none; }
+      html[data-toy-boot-error] .toy-boot-progress { display: none; }
+      @media (prefers-reduced-motion: reduce) {
+        .toy-boot-gate i:nth-child(4) { animation: none; }
+        #toy-boot, .toy-boot-progress i { transition: none; }
+      }
+    </style>
+    <noscript><style>
+      #toy-boot-message, .toy-boot-progress { display: none; }
+      .toy-boot-gate i:nth-child(4) { animation: none; }
+    </style></noscript>
+    <script>
+      (function () {
+        // Keep this independent of modules and of the SDK so it can report startup failures.
+        var html = document.documentElement;
+        var stage = 1;
+        var complete = false;
+        var timer;
+        var revealTimer;
+        var view;
+        var failure;
+        var timeout = 25000;
+        var english = false;
+        try { english = localStorage.getItem('sofaraway.bilibili.sofaraway.locale') === 'en'; }
+        catch (error) { /* Storage is optional in the host. */ }
+
+        function code(step) { return 'BOOT-0' + step; }
+        function mark(step) {
+          html.setAttribute('data-toy-boot-stage', code(step));
+          if (window.performance && typeof window.performance.mark === 'function') {
+            window.performance.mark('sofaraway:' + code(step));
+          }
+        }
+        function paint() {
+          view = view || document.getElementById('toy-boot');
+          if (!view) return;
+          if (complete) {
+            if (stage === 6) {
+              view.setAttribute('aria-hidden', 'true');
+              view.setAttribute('inert', '');
+              revealTimer = setTimeout(function () { view.remove(); }, 220);
+            } else view.remove();
+            return;
+          }
+          if (!view.parentNode) document.body.insertBefore(view, document.body.firstChild);
+          view.removeAttribute('aria-hidden');
+          view.removeAttribute('inert');
+          if (english) view.lang = 'en';
+          var message = document.getElementById('toy-boot-message');
+          var label = failure ? (english ? 'Unable to start the game.' : '暂时无法进入航道。')
+            : (english ? 'Preparing your flight…' : '正在进入航道…');
+          if (message.textContent !== label) message.textContent = label;
+          var retry = document.getElementById('toy-boot-retry');
+          if (english) retry.textContent = 'Reload game';
+          retry.hidden = !failure;
+        }
+        function fail(step, reason) {
+          if (complete || failure) return;
+          report(Math.max(step, next()), reason);
+        }
+        function report(step, reason) {
+          failure = step;
+          html.setAttribute('data-toy-boot-error', code(failure));
+          html.setAttribute('data-toy-boot-detail', reason);
+          paint();
+        }
+        function fatal(reason) {
+          if (stage !== 6) { fail(4, reason); return; }
+          // React can remove the player's entire tree after the initial handoff.
+          // The static loader remains available off-tree for this failure path.
+          if (failure) return;
+          clearTimeout(revealTimer);
+          complete = false;
+          report(6, reason);
+        }
+        function next() { return stage + 1; }
+        function watch() {
+          clearTimeout(timer);
+          timer = setTimeout(function () { fail(next(), 'Startup timeout'); }, timeout);
+        }
+        function sameOrigin(url) {
+          var link = document.createElement('a');
+          link.href = url;
+          return link.protocol === location.protocol && link.host === location.host;
+        }
+        function onError(event) {
+          var target = event.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            var url = target.src || target.href;
+            var blocking = target.type === 'module' || target.rel === 'modulepreload' || target.rel === 'stylesheet';
+            if (blocking && url && sameOrigin(url)) {
+              var asset = url.split(/[?#]/)[0].split('/').pop();
+              fail(next(), 'Resource load failed / ' + asset.slice(0, 100));
+            }
+          } else if (target === window && (!event.filename || sameOrigin(event.filename))) {
+            fail(next(), 'JavaScript exception');
+          }
+        }
+        function onRejection() { fail(next(), 'Unhandled startup rejection'); }
+        function dismiss() {
+          complete = true;
+          clearTimeout(timer);
+          window.removeEventListener('error', onError, true);
+          window.removeEventListener('unhandledrejection', onRejection);
+          document.removeEventListener('DOMContentLoaded', paint);
+          paint();
+        }
+        function reached(step) {
+          if (complete || step !== next()) return;
+          stage = step;
+          failure = undefined;
+          html.removeAttribute('data-toy-boot-error');
+          html.removeAttribute('data-toy-boot-detail');
+          mark(step);
+          if (step === 6) dismiss();
+          else { paint(); watch(); }
+        }
+
+        window.sofarawayBoot = { reached: reached, fail: fail, fatal: fatal, dismiss: dismiss };
+        window.addEventListener('error', onError, true);
+        window.addEventListener('unhandledrejection', onRejection);
+        document.addEventListener('DOMContentLoaded', paint);
+        mark(stage);
+        if ('noModule' in document.createElement('script')) watch();
+        else fail(2, 'Module support unavailable or incomplete');
+      }());
+    </script>
+  </head>
+  <body>
+    <div id="toy-boot" lang="zh-CN">
+      <div class="toy-boot-lockup">
+        <div class="toy-boot-gate" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <h1 class="toy-boot-title">SoFarAway</h1>
+        <div class="toy-boot-progress" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p id="toy-boot-message" class="toy-boot-status" role="status">正在进入航道…</p>
+        <a id="toy-boot-retry" class="toy-boot-retry" href="" hidden>重新加载</a>
+        <noscript>
+          <p class="toy-boot-status">当前环境无法启动航道。</p>
+          <a class="toy-boot-retry" href="">重新加载</a>
+        </noscript>
+      </div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

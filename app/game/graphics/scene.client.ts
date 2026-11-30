@@ -10,6 +10,7 @@ import type { RunGate, Simulation } from '../core/simulation';
 import type { EncoreGate, OutroPlan } from '../core/encore';
 import type { VolumeDefinition } from '../core/volumes';
 import type { Diagnostics, PlayMode, QualityTier } from '../contracts';
+import type { LiveGateQualityOverlay } from '../debug/live-gate-quality.client';
 import { BranchVisual, prepareJunctionPrograms } from './branch.client';
 import { CorridorLights } from './corridor-lights.client';
 import type { LightingPreview } from './corridor-lights.client';
@@ -71,7 +72,7 @@ class VolumeScene {
   private readonly daylightFog = new THREE.Color(0xffd8a7);
   private readonly gateGeometries = new GateGeometries();
   get gateGeometryCache() { return this.gateGeometries.size; }
-  private readonly visuals = new Map<SceneGate, GateVisual>();
+  readonly visuals = new Map<SceneGate, GateVisual>();
   private outro?: OutroPlan;
   readonly exterior?: DaybreakExterior;
   private readonly facility?: DescentFacility;
@@ -472,8 +473,9 @@ export class Graphics {
   private effectiveDpr = 1;
   private mobile: boolean;
   private locked = false;
+  declare gateQualityOverlay?: LiveGateQualityOverlay;
 
-  constructor(canvas: HTMLCanvasElement, tier: QualityTier, mobile: boolean, private readonly flags: Diagnostics) {
+  constructor(canvas: HTMLCanvasElement, tier: QualityTier, mobile: boolean, private readonly flags?: Diagnostics) {
     const gl = canvas.getContext('webgl2', {
       antialias: tier === 'high' || (tier === 'auto' && !mobile),
       // Match the context attributes Three r187 supplies in the A0 renderer.
@@ -511,6 +513,7 @@ export class Graphics {
 
   load(definition: VolumeDefinition, existingPath?: Path, mode: PlayMode = 'standard') {
     const wasOrbit = !!this.volume?.orbit;
+    if (typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__) this.gateQualityOverlay?.reset();
     this.volume?.dispose();
     this.volume = undefined;
     if (definition.id !== 'daybreak') this.releaseDaylightEnvironment();
@@ -528,6 +531,7 @@ export class Graphics {
 
   loadOrbit(path: Path, seed: number, density: OrbitDensity) {
     const enteringOrbit = !this.volume?.orbit;
+    if (typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__) this.gateQualityOverlay?.reset();
     this.volume?.dispose();
     this.volume = undefined;
     this.corridor = path;
@@ -615,7 +619,7 @@ export class Graphics {
   }
 
   private buildPost(profile: QualityProfile, skipFirst = false) {
-    if (!this.flags.post || this.gl.isContextLost()) return;
+    if ((typeof __PLAYER_ONLY_TOY__ === 'undefined' && this.flags?.post === false) || this.gl.isContextLost()) return;
     if (!profile.halfFloat && !this.capabilities.rgba8) {
       this.postFailure = 'No complete color framebuffer is available.';
       return;
@@ -635,7 +639,7 @@ export class Graphics {
           this.postFailure = 'PostFX framebuffer incomplete.';
           continue;
         }
-        const dof = this.flags.dof;
+        const dof = typeof __PLAYER_ONLY_TOY__ === 'undefined' ? this.flags?.dof : undefined;
         if (dof) {
           post.dofMat.uniforms.uAperture.value = dof[0];
           if (dof[1] !== undefined) post.dofMat.uniforms.uMaxBlur.value = dof[1];
@@ -687,6 +691,7 @@ export class Graphics {
   setCirrusLayer(layer: CirrusLayer) { this.volume?.exterior?.setCirrusLayer(layer); }
 
   releaseSurface() {
+    if (typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__) this.gateQualityOverlay?.reset();
     this.volume?.dispose();
     this.volume = undefined;
     this.environment?.dispose();
@@ -724,6 +729,9 @@ export class Graphics {
   draw(sim: SceneState, deterministic: boolean, updateScene = true, lighting?: LightingPreview) {
     if (!this.volume || this.gl.isContextLost()) return false;
     if (updateScene) this.update(sim, deterministic, lighting);
+    if (typeof __LIVE_GATE_QUALITY_DEV__ !== 'undefined' && __LIVE_GATE_QUALITY_DEV__) {
+      this.gateQualityOverlay?.sync(this.volume.visuals, sim.phase === 'playing');
+    }
     this.volume.updateAstralWorld(sim, this.height * this.effectiveDpr, this.effectiveDpr, this.quality, lighting);
     this.render(this.volume, sim.time, sim.phase === 'playing');
     this.volume.hologram?.render(this.renderer, sim.routeGuide, sim.routeSide, !!sim.route, sim.time);
@@ -758,6 +766,7 @@ export class Graphics {
   }
 
   metrics() {
+    if (typeof __PLAYER_ONLY_TOY__ !== 'undefined') throw new Error();
     const { render, memory, programs } = this.renderer.info;
     const targets = this.post ? [this.post.rtScene, this.post.rtDof, this.post.rtDepth, this.post.rtA, this.post.rtB] : [];
     return {

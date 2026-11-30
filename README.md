@@ -41,6 +41,10 @@ Best and Last by volume and difficulty in this browser, including Encore
 bonuses in both totals. Runs with gates neutralized during recovery can update
 Last. Sightseeing keeps a Last Visit for each volume.
 
+The current scoring version is `precision-v5`. Precision uses a central zone
+scaled to 50% of the effective opening. Near Miss rewards legal passages within
+the 30% band along obstacle edges. Both awards also apply in Encore.
+
 Showcase flies the selected route through the real Impossible course at cruise
 speed. The pilot steers through the openings while the soundtrack and scene
 play, with the flight HUD, scoring and record writes disabled.
@@ -54,13 +58,31 @@ npm ci
 npm run dev
 ```
 
-For a production preview, run `npm run build` and `npm start`, then open
-<http://127.0.0.1:8080>. Any ordinary HTTP static server can serve `build/client`.
-Configure the host to return `404.html` with status 404 for unknown paths.
-The default INTL artifact is served by Cloudflare Workers Static Assets.
-The CN artifact includes the China registration footer and is served by
-EdgeOne Pages. See the [verification and hosting guide](docs/verification.md)
-for both builds.
+| Distribution | Default language | Production build | Output |
+| --- | --- | --- | --- |
+| INTL Web · Cloudflare Workers Static Assets | English | `VITE_REGION=intl npm run build` | `build/client/` |
+| CN Web · EdgeOne Pages | Simplified Chinese | `VITE_REGION=cn npm run build` | `build/client/` |
+| Bilibili Toy | Simplified Chinese | `npm run build:toy` | `build/toy/` |
+
+On PowerShell, set `$env:VITE_REGION = 'intl'` or `$env:VITE_REGION = 'cn'`
+before running the Web build. Use `npm start` for either Web artifact at
+<http://127.0.0.1:8080>. The CN Web menu includes the China registration footer.
+See the [verification and hosting guide](docs/verification.md).
+
+Use `npm run dev:toy` for the offline Toy Dev Console and
+`npm run preview:toy` for the production build at the nested static mount.
+Run `npm run package:toy` after the Web builds to produce
+`build/packages/sofaraway-toy.zip`. See the [Toy development guide](docs/toy-development.md).
+
+### Bilibili Toy
+
+The Toy player uses supported Bilibili App controls for orientation and
+immersion. Each Volume has an all-time and weekly leaderboard. Genuine
+Standard flights can submit scores on any difficulty and route using the
+current scoring rules and zero gates neutralized by recovery. On supported
+hosts, players can enable automatic submission and cloud sync for their personal
+Bests, and share a 1440 × 1080 Holographic Flight Archive card from Results.
+See the [eligibility and host checks](docs/toy-development.md).
 
 ### Tests
 
@@ -76,7 +98,7 @@ release and performance checks.
 
 | Input | Action |
 | --- | --- |
-| Mouse / touch drag | Steer — the reticle follows your hand across the whole window |
+| Mouse movement / touch drag | Steer across the viewport |
 | Arrow keys / WASD | Steer |
 | Hold left button / `Shift` | Boost on desktop |
 | `X` | Start · retry |
@@ -91,7 +113,8 @@ Start or Retry. Standard scores remain eligible for local records.
 
 Settings also lets you switch between English and Simplified Chinese. The
 international site starts in English and the China site starts in Simplified
-Chinese. The browser remembers your choice.
+Chinese, as does the Toy player. Your preference is saved for the current
+distribution.
 
 **Immersive Mouse** is off by default. Enable it in Settings on a supported
 mouse-capable device to capture the mouse when you start, retry or resume a
@@ -113,7 +136,7 @@ by the game. Web Audio synthesizes the soundtracks in the browser.
 Start at [AGENTS.md](AGENTS.md) for the contribution map and at
 [engineering architecture](docs/engineering.md) for the current contracts.
 
-## Technical Explorer
+## Web Technical Explorer
 
 Open `/debug/` directly or follow **Technical Explorer** from **Credits**.
 Choose a volume and open a live experiment from its lab. Existing
@@ -136,6 +159,9 @@ For reproducible captures and instrumentation, see the
 ## Project status
 
 `dev` is the development branch and `main` is the Web production branch.
+[Release candidate](docs/audits/T2-B-release-candidate.md) records the feature
+freeze and the remaining Bilibili host checks. The Toy publication gate is
+completion of the promotional video.
 [Milestone history](docs/history.md) indexes the technical decisions,
 validation evidence and proposals. [Archived screenshots](shots/) show
 earlier revisions.

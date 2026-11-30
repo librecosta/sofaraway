@@ -21,11 +21,33 @@ npm run typecheck && npm test
 | Input and run lifecycle | With those same builds, use `npm run test:b0 -- tests/browser/mobile-orientation.spec.ts tests/browser/immersive-mouse.spec.ts tests/browser/runtime.spec.ts`. The [record tests](../tests/browser/records.spec.ts) also exercise same-origin tab coordination. |
 | Preview ownership | `npm run test:b0 -- tests/browser/preview-surface.spec.ts tests/browser/explorer-laboratories.spec.ts` checks failed setup, repeated restoration, iframe teardown and navigation with live resources. |
 | Static output and release | `npm run test:release`. Includes strict types, production build and static-site checks. `RELEASE_CHROMIUM_CHANNEL=chrome` selects installed Chrome. |
+| Bilibili Toy | `npm run test:toy`. Checks the nested release build and offline development console. See the [Toy development and publishing workflow](toy-development.md). |
 | Browser compatibility | Run `npx playwright install chromium firefox webkit`, then `npm run test:compat`. Use `COMPAT_CHROMIUM_CHANNEL=chrome` for installed Chrome. The mobile profiles are emulations. |
 | Audio | After installing the browsers for the compatibility matrix, run `npm run test:sync`. Chromium runs the full sync suite, Firefox skips the full-song cases, and WebKit runs lifecycle cases. The Chromium full-song tests run in real time. Use `SYNC_CHROMIUM_CHANNEL=chrome` for installed Chrome. |
 | Audio Inspector | After the production and harness builds, run `npm run test:b0 -- tests/browser/audio-inspector.spec.ts tests/browser/audio-inspector-stems.spec.ts tests/browser/static.spec.ts`. The Playwright tests compare four-volume stem and master PCM, validate complete stem WAV exports and chunk seams, exercise live mixing and cleanup, and capture aligned waveforms at four viewport sizes. |
 | CONTROL export failures | `npm run test:b0 -- tests/browser/descent-export.spec.ts` injects failures into the real offline exporter and checks cancellation, cleanup and retry. |
 | Rendering and resources | `npm run test:perf` runs the main browser performance cases. `npm run test:stability` runs the extended benchmarks, resource lifecycle and full-song soak. `STABILITY_CHROMIUM_CHANNEL=chrome` selects installed Chrome. |
+
+## Release-candidate checks
+
+Use a synchronized `dev` revision for all three targets. Run `npm run typecheck`
+and `npm run test:unit -- tests/core`. Build INTL and CN Web in sequence. After
+each build, test `tests/release/region.spec.ts` and the static artifact,
+crawl directives and prerender checks in `tests/release/release.spec.ts`
+with `playwright.release.config.ts`. Keep the selected `VITE_REGION` for
+the browser run. Save each Web artifact before the next Web build replaces it.
+
+After both Web builds, run the Toy release, native adapter, leaderboard and
+player services cases with `npm run test:toy` and the corresponding files in
+`tests/toy/`. These cover the nested static mount and use offline mocks or
+an intercepted SDK for platform capabilities. Run `npm run package:toy` last,
+check the ZIP with the [official Toy Doctor](toy-development.md#official-preflight),
+and record its byte size, entry count and SHA-256 with the verified source
+revision. Inspect the static file lists and keep the BSD license, both OFL
+notices and the bundled third-party notices in each target.
+
+Use the [release-candidate report](audits/T2-B-release-candidate.md) for the
+real-host checks and the Bilibili publication gate.
 
 ## Performance comparisons
 
@@ -35,7 +57,7 @@ The [original A0 comparison](history.md#reproducing-the-original-a0-comparison) 
 
 ## Web diagnostics
 
-The game reads query parameters on startup. Reload a fully specified URL when reproducing a capture. See the [settings parser](../app/game/runtime/settings.client.ts), [viewport](../app/components/GameViewport.tsx) and [effective run policy](../app/game/core/run-policy.ts) for scope and record eligibility.
+The Web game reads query parameters on startup. Reload a fully specified URL when reproducing a capture. See the [Web launch parser](../app/web/launch.client.ts), [Web adapter](../app/web/WebGame.tsx) and [effective run policy](../app/game/core/run-policy.ts) for scope and record eligibility.
 
 | Example | Effect |
 | --- | --- |
@@ -51,9 +73,11 @@ The game reads query parameters on startup. Reload a fully specified URL when re
 
 The parser also accepts `auto`, `align`, `god`, `boost`, `cur`, `post` and `dof`. Use a separate browser context for captures that need clean settings and record storage.
 
+On the Web or Toy development server, open Settings and enable **Gate Scoring Zones (Dev)**. The game draws Precision in teal and Near Miss in amber at upcoming gate planes, including Encore. The switch is off when a new player session loads. Production bundles omit the switch and its renderer, including when served by the local preview.
+
 ## Hosting the production build
 
-Build both regions from the same `main` revision with Node 24 LTS. Vite reads
+Build both production regions from the approved `main` revision with Node 24 LTS. Vite reads
 `VITE_REGION` at build time. Unset and `intl` select the international build.
 `cn` adds the ICP and public security registrations to the prerendered game
 menu. The badge is inlined as a PNG in the China build. The international

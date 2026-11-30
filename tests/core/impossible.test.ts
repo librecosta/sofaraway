@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { ENCORE_BASE_POINTS, ENCORE_QUALITY_BONUS } from '../../app/game/core/scoring';
 import { ROUTE_GATE_MULTIPLIERS, routeSides } from '../../app/game/core/branches';
 import { difficultySettings } from '../../app/game/core/chart';
 import { STEP } from '../../app/game/core/clock';
@@ -87,7 +88,12 @@ test.each(['cruise', 'boost', 'mixed'] as const)('%s clears all Impossible route
     expect(sim.encore?.passed).toBe(sim.encore?.encountered);
     expect(sim.trackDistance + 430).toBeLessThan(sim.path.length);
     if (policy === 'boost') {
-      expect(sim.encore).toMatchObject({ passed: 36, clean: 36, bonusScore: 10800 });
+      const precision = plan.gates.filter(gate => gate.quality === 'precision').length;
+      const nearMiss = plan.gates.filter(gate => gate.quality === 'nearMiss').length;
+      expect(precision).toBeGreaterThan(0);
+      expect(precision).toBeLessThan(36);
+      expect(sim.encore).toMatchObject({ passed: 36, nearMiss, precision,
+        bonusScore: 36 * ENCORE_BASE_POINTS + precision * ENCORE_QUALITY_BONUS.precision + nearMiss * ENCORE_QUALITY_BONUS.nearMiss });
       expect(enteredAt).toBeLessThan(194);
       expect(plan.gates.at(-1)!.routeStation).toBe(sim.junctionPath!.arcAt(plan.gates.at(-1)!.worldStation, side));
     } else expect(sim.encore?.encountered).toBeLessThan(36);
