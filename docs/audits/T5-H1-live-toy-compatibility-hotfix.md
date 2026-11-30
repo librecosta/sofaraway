@@ -25,7 +25,7 @@ The initial HTML renders a lightweight loading and reload panel. Its classic scr
 | BOOT-05 | The WebGL2 renderer initialized. |
 | BOOT-06 | The menu became ready. |
 
-The running stage shows the latest completed checkpoint. When startup fails, the error code shows the step that did not complete.
+The stage attribute tracks the latest completed checkpoint. On failure, the error attribute identifies the incomplete step.
 
 ## Verification and archive
 
@@ -33,11 +33,17 @@ The running stage shows the latest completed checkpoint. When startup fails, the
 - The 26 focused Toy browser checks passed. They cover the release bundle, missing resources, retry, missing WebGL2, successful boot, delayed SDK recovery, untrusted embedding, desktop services, and App capability fallback. The focused SDK and cloud tests were rerun after adding the anonymous profile error mapping.
 - A browser replay kept the live outer page, host scripts, SDK and read-only service requests and substituted the new local player assets only. Desktop Chrome and Chrome with an App-style user agent reached BOOT-06 and loaded the real SDK. The desktop board rendered the live empty result and displayed the sign-in state. The cloud panel displayed its sign-in state after the real profile request. The replay used no native App bridge.
 - The production build checked 155 rendered modules for Web, development and debug imports. Official Toy Doctor returned `ok: true` with no findings. [Doctor source](https://github.com/bilibili/toy/blob/cc67cef282a0da3afe8999c271909914d6737730/skills/toy/scripts/toy_doctor.py)
-- `build/packages/sofaraway-toy.zip` contains 16 files and is 492,374 bytes. SHA-256 is `3a8810f7d68584f19b828f69852f5e7c2eea333719ac1bdf098caa4720e907a1`.
+- The initial ZIP at `1abd3f7` contained 16 files and was 492,374 bytes. SHA-256 was `3a8810f7d68584f19b828f69852f5e7c2eea333719ac1bdf098caa4720e907a1`.
+
+## Player-facing loader follow-up
+
+The Toy now presents a SoFarAway wordmark, an animated octagonal gate and a segmented indicator driven by startup progress. The loader renders before the module, respects reduced motion and presents a localized retry only when startup fails. Stage, failure details and SDK readiness are available through developer tools. The optical mark and staged progress take inspiration from LibreCosta's web loader. [LibreCosta loading component](https://github.com/librecosta/website/blob/1ed8ff06f207bf60ed32e72263e2c48b8a62077a/src/components/expanse/ExpanseLoading.tsx)
+
+The replacement ZIP contains 16 files and is 493,479 bytes. SHA-256 is `db85eb89ccac3f941a1316dbf05b6f0dfcf9aa561118c823858a885aad0eb167`. Toy Doctor returned `ok: true` with no findings. The focused startup suite passed. Desktop, portrait, landscape and failure screens were inspected in Chrome.
 
 ## Physical device and signed-in checks
 
-1. After the publisher makes this package available on the existing entry, retry the same Bilibili App entry on the affected phone. Record the device model, OS, App version, network, entry path and time. Capture the full boot screen with its code and technical detail if startup stalls. If the entry stays blank before BOOT-01, record that too. Also verify the new package works in the browser on the same phone.
+1. After the publisher makes this package available on the existing entry, retry the same Bilibili App entry on the affected phone. Record the device model, OS, App version, network, entry path and time. Capture the screen if startup stalls, including whether the branded loading screen appeared. Also verify the new package works in the browser on the same phone.
 2. If remote inspection is available, choose the actual `bilibilitoy.com` game frame. On Android use USB debugging and Chrome's device inspector, and use `adb shell dumpsys webviewupdate` to identify the WebView provider. On iOS use Safari Web Inspector if the App exposes the WebView. Preserve navigation and console logs. Capture the first failed request or uncaught exception, its status and content type, and the following values. Omit cookies, credentials and authorization headers. If inspection is unavailable, the boot screen and device information still identify a checkpoint.
 
    ```js
@@ -47,6 +53,7 @@ The running stage shows the latest completed checkpoint. When startup fails, the
      ua: navigator.userAgent,
      stage: document.documentElement.getAttribute('data-toy-boot-stage'),
      error: document.documentElement.getAttribute('data-toy-boot-error'),
+     detail: document.documentElement.getAttribute('data-toy-boot-detail'),
      sdkState: document.documentElement.getAttribute('data-toy-sdk'),
      sdkGlobal: typeof window.toy
    })
