@@ -42,6 +42,8 @@ export function ToyPlayer({ platform, startup }: { platform?: ToyPlatform; start
   const request = useRef<AbortController | null>(null);
   const text = copy[preference.locale];
   const touch = container?.device === 'phone' || container?.device === 'tablet';
+  const compactLandscape = touch && container.orientation === 'landscape' &&
+    (container.device === 'phone' || container.height <= 450);
 
   useEffect(() => { document.documentElement.lang = preference.locale; }, [preference.locale]);
   useEffect(() => () => request.current?.abort(), []);
@@ -96,7 +98,7 @@ export function ToyPlayer({ platform, startup }: { platform?: ToyPlatform; start
 
   return <PlayerLocaleProvider {...preference}>
     <PlayerWithServices platform={platform} volume={volume} chooseVolume={chooseVolume} startup={startup}
-      display={{ touch, startLabel: touch ? text.start : undefined, orientation: direction, action,
+      display={{ touch, compactLandscape, startLabel: touch ? text.start : undefined, orientation: direction, action,
         status: pending ? text.pending : failed ? text.failed : undefined }} />
   </PlayerLocaleProvider>;
 }

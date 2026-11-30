@@ -59,6 +59,7 @@ interface Props {
   };
   display?: {
     touch: boolean;
+    compactLandscape?: boolean;
     startLabel?: string;
     status?: string;
     orientation?: { value: OrientationPreference; choose(value: OrientationPreference): void; pending: boolean };
@@ -372,6 +373,7 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
   return (
     <main ref={viewport} data-container-touch={display?.touch || undefined}
       className={c('viewport', (orientation !== null || display?.touch === true) && 'compact-touch',
+      display?.compactLandscape === true && 'compact-native-landscape',
       customCursor && 'custom-cursor', showcaseFlight && 'showcase-flight')}
       onPointerOver={event => {
         if (!uiCursor || !event.isTrusted || event.pointerType === 'touch') return;

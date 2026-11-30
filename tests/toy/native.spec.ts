@@ -131,6 +131,59 @@ test('the release loads the official SDK URL and confirms native mode with actua
   expect((await page.evaluate(() => Reflect.get(window, 'toyFixture').removed)).sort()).toEqual(['close', 'container']);
 });
 
+for (const browserHeight of [360, 760]) {
+  test(`the native landscape menu fits a 360px container with a ${browserHeight}px browser viewport`, async ({ page }) => {
+    const safeArea = { top: 65, left: 34, bottom: 12, right: 34 };
+    await page.setViewportSize({ width: 780, height: browserHeight });
+    await serveToy(page, `
+      const landscape = ${JSON.stringify({ deviceType: 'phone', orientation: 'landscape', immersive: true,
+        viewport: { width: 780, height: 360 }, safeArea })};
+      window.toy = {
+        isSupport: async () => true,
+        getContainerState: async () => landscape,
+        onContainerChange: listener => { listener(landscape); return () => {}; },
+        setContainerMode: async () => {},
+      };
+    `);
+    await page.addInitScript(() => localStorage.setItem('sofaraway.bilibili.sofaraway.quality', 'low'));
+    await page.goto(entry);
+    const menu = page.locator('#menu');
+    const display = menu.locator(mode);
+    await expect(display).toHaveAccessibleName('退出沉浸模式');
+    await expect(page.locator('html')).toHaveAttribute('data-toy-boot-stage', 'BOOT-06');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    const menuBounds = (await menu.boundingBox())!;
+    expect(menuBounds).toEqual({ x: 0, y: 0, width: 780, height: 360 });
+    const modeSelector = menu.getByRole('group', { name: '游戏模式' });
+    const difficultySelector = menu.getByRole('group', { name: '难度', exact: true });
+    const tools = menu.locator('[data-menu-top] button');
+    await expect(tools).toHaveCount(4);
+    const controls = [...await tools.all(), menu.locator('#vols'), modeSelector, difficultySelector,
+      menu.locator('[data-act=settings]'), menu.locator(start), display];
+    // Check geometry before interacting because Playwright can scroll a clipped button into view.
+    const scroll = await menu.evaluate(element => ({ top: element.scrollTop, overflow: element.scrollHeight - element.clientHeight }));
+    expect(scroll.top).toBe(0);
+    expect(scroll.overflow).toBeLessThanOrEqual(1);
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      const bounds = (await control.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(safeArea.left - 1);
+      expect(bounds.y).toBeGreaterThanOrEqual(safeArea.top - 1);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(menuBounds.width - safeArea.right + 1);
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(menuBounds.height - safeArea.bottom + 1);
+    }
+
+    await modeSelector.getByRole('button', { name: '下一个游戏模式' }).tap();
+    await expect(modeSelector.locator('[data-selected=true]')).toHaveText('观光');
+    await modeSelector.getByRole('button', { name: '上一个游戏模式' }).tap();
+    await difficultySelector.getByRole('button', { name: '下一个难度' }).tap();
+    await expect(difficultySelector.locator('[data-selected=true]')).toHaveAttribute('data-choice', 'hard');
+    await menu.locator(start).tap();
+    await expect(page.locator('#hud')).toBeVisible();
+  });
+}
+
 for (const source of [null, 'window.toy = { isSupport: async () => false };',
   'window.toy = { isSupport: () => new Promise(() => {}) };']) {
   test(`the player starts independently of the SDK (${source === null ? 'load error' : source.includes('false') ? 'unsupported' : 'probe timeout'})`, async ({ page }) => {

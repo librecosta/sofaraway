@@ -61,6 +61,14 @@ The compact layout now fills all four edges by default and uses `100dvh` only wh
 
 The corrected ZIP contains 16 files and is 493,961 bytes. SHA-256 is `4dfa271b0cbdff7d7619cb25c6cb9ecda9d948002d7684310845808c563d50af`. Official Toy Doctor returned `ok: true` with no findings. The 12 playable files in the ZIP byte-match those loaded on the phone. TypeScript and 19 focused Toy startup, native adapter and release browser checks passed. Both Web regions built with the existing local IPv4 prerender retry procedure after the initial INTL attempt hit the known Windows timeout.
 
+## Native landscape menu follow-up
+
+The publisher confirmed that the viewport fix restored play on the HONOR 50 in the live Bilibili App. A new screenshot showed the immersive landscape menu clipped below the volume selector. The compact menu had been governed by document viewport media queries even though the SDK separately sizes the game. In a 780 × 360 SDK viewport with the reported layout reproduced, the old menu scrolled to 665 CSS pixels when the document viewport was 780 × 760. Even with a matching 780 × 360 document viewport, the lower controls fell below the visible area with the simulated safe insets.
+
+The menu now uses confirmed native phone landscape state, with the same compact layout for short native tablet containers. The brand and volume selection sit beside the mode and difficulty controls. The footer fits within the SDK insets with its original 44 CSS pixel touch targets. An unusually short container can still scroll. The rendering surface continues to fill the game area independently of the menu insets. The new archive requires a landscape smoke test in the live App.
+
+TypeScript, both regional Web builds and all 21 focused Toy browser checks passed. The two landscape cases confirm that the menu fits before any scroll or touch, with matching and mismatched browser and SDK heights. They also exercise mode and difficulty selection and start a flight. The ZIP contains 16 files and is 494,264 bytes. SHA-256 is `149959e40d9f56f03536f766952eb269e70e42bb6256f19631aaddcdd16d4048`. Official Toy Doctor returned `ok: true` with no findings.
+
 ## Physical device and signed-in checks
 
 1. After the publisher makes this package available on the existing entry, retry the same Bilibili App entry on the affected phone. Record the device model, OS, App version, network, entry path and time. Capture the screen if startup stalls, including whether the branded loading screen appeared. Also verify the new package works in the browser on the same phone.
