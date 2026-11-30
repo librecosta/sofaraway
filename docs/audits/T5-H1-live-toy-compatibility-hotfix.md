@@ -51,6 +51,16 @@ The Toy now waits for the runtime's first scheduled menu draw with a live WebGL 
 
 The updated ZIP contains 16 files and is 493,896 bytes. SHA-256 is `67c1c1ce645c2a3fc91ef9a67be13b010fb876b656539693256d8d4b2482af5d`. Doctor returned `ok: true` with no findings. TypeScript and 16 focused browser checks passed, including separately delayed frame and menu layout, React root failure recovery, and the native and SDK startup paths. The new player also reached the menu with the real hosted wrapper and SDK in a browser replay.
 
+## Huawei WebView zero-height viewport
+
+After the publisher updated the live Toy, the same HONOR 50 showed the dark game background with the Bilibili shell still visible. A standalone, offline APK on that phone reproduced the blank game area using the published game assets. Huawei WebView 14.0.0.370 reported Chromium `99.0.4844.88` and lacked CSS `:has()` and `dvh` support. In the 360 × 569 CSS pixel test viewport, the game reached BOOT-06 while `main`, the WebGL canvas and the UI layer measured 360 × 0. The menu itself returned a positive height, so the previous readiness check could dismiss the loader while the clipped game layers were still invisible.
+
+The published CSS retained only `height: 100dvh` and left the fixed viewport's bottom edge unconstrained. CSS optimization had removed the preceding percentage height. Setting the fixed viewport's four edges to zero and using `height: auto` as the only change gave the viewport, canvas and menu the full 360 × 569 area. The complete menu and WebGL scene appeared on the same phone. Giving the document body a full height by itself left the viewport collapsed.
+
+The compact layout now fills all four edges by default and uses `100dvh` only when the browser supports it. The Toy SDK's reported height still caps the viewport, with `100vh` as the compatible bound. The branded loader waits for a nonzero canvas as well as a laid-out menu. The rebuilt release assets started cold in the phone's offline WebView with the full-size menu and canvas, and a separate cross-origin iframe test displayed the menu and entered an interactive flight. The device provider and WebGL settings were unchanged. The creator dashboard did not offer an App preview entry, so the corrected archive still requires a smoke test through the actual Bilibili App after the publisher updates the Toy.
+
+The corrected ZIP contains 16 files and is 493,961 bytes. SHA-256 is `4dfa271b0cbdff7d7619cb25c6cb9ecda9d948002d7684310845808c563d50af`. Official Toy Doctor returned `ok: true` with no findings. The 12 playable files in the ZIP byte-match those loaded on the phone. TypeScript and 19 focused Toy startup, native adapter and release browser checks passed. Both Web regions built with the existing local IPv4 prerender retry procedure after the initial INTL attempt hit the known Windows timeout.
+
 ## Physical device and signed-in checks
 
 1. After the publisher makes this package available on the existing entry, retry the same Bilibili App entry on the affected phone. Record the device model, OS, App version, network, entry path and time. Capture the screen if startup stalls, including whether the branded loading screen appeared. Also verify the new package works in the browser on the same phone.

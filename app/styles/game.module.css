@@ -430,7 +430,10 @@ html:has(.viewport), body:has(.viewport){
   --acrylic: #10191e;
 }
 .compact-touch {
-  position:fixed; inset:0 0 auto; height:100%; height:100dvh; overflow:hidden;
+  position:fixed; inset:0; overflow:hidden;
+}
+@supports (height:100dvh) {
+  .compact-touch { bottom:auto; height:100dvh; }
 }
 .compact-touch :is(:global(#gl), :global(#ui)) { position:absolute; }
 .compact-touch :global(#over) {

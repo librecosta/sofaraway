@@ -268,11 +268,12 @@ export function GameViewport({ settings, volume: requested, chooseVolume, launch
     }
     if (!firstFrame || viewSnapshot.phase !== 'menu' || viewSnapshot.error) return;
     const menu = viewport.current?.querySelector<HTMLElement>('#menu');
-    if (!menu) return;
+    const canvas = host.current?.querySelector('canvas');
+    if (!menu || !canvas) return;
     // The render callback confirms a GPU submission. Give the committed menu a
-    // paint opportunity and wait for a nonempty viewport before revealing it.
+    // paint opportunity and wait for both visible layers to have layout.
     const reveal = () => {
-      if (!menu.clientWidth || !menu.clientHeight) {
+      if (!menu.clientWidth || !menu.clientHeight || !canvas.clientWidth || !canvas.clientHeight) {
         frame = requestAnimationFrame(reveal);
         return;
       }
