@@ -136,6 +136,13 @@ by the game. Web Audio synthesizes the soundtracks in the browser.
 Start at [AGENTS.md](AGENTS.md) for the contribution map and at
 [engineering architecture](docs/engineering.md) for the current contracts.
 
+## Technical Article
+
+A development retrospective on procedural worlds, real-time music synthesis,
+the relationship between musical time and flight space, and performance trade-offs.
+
+[English](https://gopheratlas.com/notes/graphics-interaction/sofaraway-music-in-space-en/) · [简体中文](https://gopheratlas.com/notes/graphics-interaction/sofaraway-music-in-space/)
+
 ## Web Technical Explorer
 
 Open `/debug/` directly or follow **Technical Explorer** from **Credits**.
